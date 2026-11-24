@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { settingLevelSchema } from "@/schemas/setting-level";
 
 // /settings の1ページあたりの件数
 export const SETTINGS_PAGE_SIZE = 12;
@@ -28,14 +29,26 @@ const pageSchema = z.unknown().optional().transform((value): number => {
   return Math.max(page, 1);
 });
 
-// 一覧の検索条件。level・名前検索を足すときは、ここに項目を追加する
+/**
+ * q(タイトルの検索語)の値。前後の空白(全角を含む)を除く。空文字・空白のみ・配列・未指定は undefined(条件なし)にする。
+ * 途中の空白は残す(単語に分けず、1つの文字列として部分一致で探す)。
+ * 長さの上限は付けない。長すぎる語を条件なしにすると全件が出てしまうため、そのまま探して0件にする
+ */
+const qSchema = z.string().trim().min(1).optional().catch(undefined);
+
+// level(対象レベル)の値。決められた値以外(空文字・配列を含む)と未指定は undefined(条件なし)にする
+const levelSchema = settingLevelSchema.optional().catch(undefined);
+
+// 一覧の検索条件。q・level は、条件なしを undefined で表す
 export const settingListQuerySchema = z.object({
   page: pageSchema,
+  q: qSchema,
+  level: levelSchema,
 });
 
 export type SettingListQuery = z.infer<typeof settingListQuerySchema>;
 
-// searchParams から一覧の検索条件を取り出す。不正な値は既定値にするため、失敗しない
+// searchParams から一覧の検索条件を取り出す。不正な値は既定値(page は 1、ほかは条件なし)にするため、失敗しない
 export function parseSettingListQuery(searchParams: SearchParams): SettingListQuery {
   return settingListQuerySchema.parse(searchParams);
 }
