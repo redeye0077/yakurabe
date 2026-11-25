@@ -113,24 +113,118 @@ describe("parseSettingListQuery の level", () => {
     });
 });
 
-describe("parseSettingListQuery の組み合わせ", () => {
-    it("page・q・level をまとめて返す", () => {
-        expect(parseSettingListQuery({ page: "2", q: "ストレート", level: "BEGINNER" })).toEqual({
-            page: 2,
-            q: "ストレート",
-            level: "BEGINNER",
-        });
+describe("parseSettingListQuery の price", () => {
+    it.each(["0-10000", "10000-15000", "15000-20000", "20000-25000", "25000-"])("%s はそのまま返す", (value) => {
+        expect(parseSettingListQuery({ price: value }).price).toBe(value);
     });
 
-    it("1つが不正でも、ほかの条件は残す", () => {
-        const invalidLevel = parseSettingListQuery({ page: "2", q: "ストレート", level: "EXPERT" });
-        expect(invalidLevel.page).toBe(2);
-        expect(invalidLevel.q).toBe("ストレート");
-        expect(invalidLevel.level).toBeUndefined();
+    it.each([
+        ["空文字", ""],
+        ["区切りに無い範囲", "10000-20000"],
+        ["上限の「-」が無い", "25000"],
+        ["数字以外", "abc"],
+        ["前後の空白", " 0-10000 "],
+        ["重量のキー", "18-19"],
+    ])("%s(%j)は条件なしにする", (_, value) => {
+        expect(parseSettingListQuery({ price: value }).price).toBeUndefined();
+    });
 
-        const invalidQ = parseSettingListQuery({ page: "abc", q: "", level: "ADVANCED" });
-        expect(invalidQ.page).toBe(1);
-        expect(invalidQ.q).toBeUndefined();
-        expect(invalidQ.level).toBe("ADVANCED");
+    it("配列(?price=0-10000&price=25000-)は条件なしにする", () => {
+        expect(parseSettingListQuery({ price: ["0-10000", "25000-"] }).price).toBeUndefined();
+    });
+
+    it("未指定(キーなし・undefined)は条件なしにする", () => {
+        expect(parseSettingListQuery({}).price).toBeUndefined();
+        expect(parseSettingListQuery({ price: undefined }).price).toBeUndefined();
+    });
+});
+
+describe("parseSettingListQuery の weight", () => {
+    it.each(["0-18", "18-19", "19-20", "20-"])("%s はそのまま返す", (value) => {
+        expect(parseSettingListQuery({ weight: value }).weight).toBe(value);
+    });
+
+    it.each([
+        ["空文字", ""],
+        ["区切りに無い範囲", "18-20"],
+        ["上限の「-」が無い", "20"],
+        ["数字以外", "abc"],
+        ["前後の空白", " 18-19 "],
+        ["価格のキー", "0-10000"],
+    ])("%s(%j)は条件なしにする", (_, value) => {
+        expect(parseSettingListQuery({ weight: value }).weight).toBeUndefined();
+    });
+
+    it("配列(?weight=0-18&weight=20-)は条件なしにする", () => {
+        expect(parseSettingListQuery({ weight: ["0-18", "20-"] }).weight).toBeUndefined();
+    });
+
+    it("未指定(キーなし・undefined)は条件なしにする", () => {
+        expect(parseSettingListQuery({}).weight).toBeUndefined();
+        expect(parseSettingListQuery({ weight: undefined }).weight).toBeUndefined();
+    });
+});
+
+describe("parseSettingListQuery の maker", () => {
+    it("メーカー名をそのまま返す(途中の空白は残す)", () => {
+        expect(parseSettingListQuery({ maker: "TARGET" }).maker).toBe("TARGET");
+        expect(parseSettingListQuery({ maker: "COSMO DARTS" }).maker).toBe("COSMO DARTS");
+    });
+
+    it.each([
+        ["半角の空白", "  TARGET  "],
+        ["全角の空白", "\u3000TARGET\u3000"],
+        ["タブと改行", "\tTARGET\n"],
+    ])("前後の%sを除く", (_, value) => {
+        expect(parseSettingListQuery({ maker: value }).maker).toBe("TARGET");
+    });
+
+    it("登録されていないメーカーでも、条件なしにせずそのまま返す", () => {
+        expect(parseSettingListQuery({ maker: "存在しないメーカー" }).maker).toBe("存在しないメーカー");
+    });
+
+    it.each([
+        ["空文字", ""],
+        ["半角の空白のみ", "  "],
+        ["全角の空白のみ", "\u3000"],
+    ])("%sは条件なしにする", (_, value) => {
+        expect(parseSettingListQuery({ maker: value }).maker).toBeUndefined();
+    });
+
+    it("配列(?maker=a&maker=b)は条件なしにする", () => {
+        expect(parseSettingListQuery({ maker: ["a", "b"] }).maker).toBeUndefined();
+    });
+
+    it("未指定(キーなし・undefined)は条件なしにする", () => {
+        expect(parseSettingListQuery({}).maker).toBeUndefined();
+        expect(parseSettingListQuery({ maker: undefined }).maker).toBeUndefined();
+    });
+});
+
+describe("parseSettingListQuery の組み合わせ", () => {
+    const params = {
+        page: "2",
+        q: "ストレート",
+        level: "BEGINNER",
+        price: "10000-15000",
+        weight: "18-19",
+        maker: "TARGET",
+    };
+    const parsed = { ...params, page: 2 };
+
+    it("6つの条件をまとめて返す", () => {
+        expect(parseSettingListQuery(params)).toEqual(parsed);
+    });
+
+    it.each([
+        ["page", "abc", 1],
+        ["q", "", undefined],
+        ["level", "EXPERT", undefined],
+        ["price", "10000-20000", undefined],
+        ["weight", "18-20", undefined],
+        ["maker", "", undefined],
+    ])("%s だけが不正(%j)でも、ほかの条件は残す", (key, invalid, fallback) => {
+        const query = parseSettingListQuery({ ...params, [key]: invalid });
+        expect(query).toEqual({ ...parsed, [key]: fallback });
     });
 });
