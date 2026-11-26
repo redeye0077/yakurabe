@@ -1,6 +1,7 @@
 import { Prisma, type SettingLevel as PrismaSettingLevel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { SettingLevel } from "@/schemas/setting-level";
+import type { SettingListQuery } from "@/schemas/setting-list-query";
 
 // 自前の SettingLevel(src/schemas/setting-level.ts)と Prisma の enum が同じ値か、双方向で型チェックする。
 // 片方にだけ値を足す・消すと、どちらかが false になり typecheck で失敗する(実行時には何もしない)
@@ -41,13 +42,25 @@ const settingListItemSelect = {
 
 export type SettingListItemRecord = Prisma.SettingGetPayload<{ select: typeof settingListItemSelect }>;
 
-// 一覧の絞り込み条件。今は条件なし。level・名前検索を足すときは、ここと buildSettingListWhere に追加する
-export type SettingListFilter = Record<string, never>;
+// 一覧の絞り込み条件。where に反映している条件だけを持つ(price・weight・maker は where を書くときに足す)
+export type SettingListFilter = Pick<SettingListQuery, "q" | "level">;
 
-// 一覧の where を作る。件数(count)と取得(findMany)で同じ条件になるよう、ここだけで組み立てる
+// LIKE の特殊文字(\ % _)を文字どおりに探すためのエスケープ。Prisma の contains はエスケープしない
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+// 一覧の where を作る。件数(count)と取得(findMany)で同じ条件になるよう、ここだけで組み立てる。
+// undefined の条件は付けない
 function buildSettingListWhere(filter: SettingListFilter): Prisma.SettingWhereInput {
-  void filter;
-  return {};
+  const where: Prisma.SettingWhereInput = {};
+  if (filter.q !== undefined) {
+    where.title = { contains: escapeLike(filter.q) };
+  }
+  if (filter.level !== undefined) {
+    where.level = filter.level;
+  }
+  return where;
 }
 
 // 比較ページの表示と差分の計算に必要な項目。パーツの同じ/違うを id で判定するため、一覧用の select にパーツの id を足す

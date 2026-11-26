@@ -3,6 +3,7 @@ import { Prisma, type Setting } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
     CreateSettingRecordInput,
+    SettingListFilter,
     SettingRepository,
     UpdateSettingRecordInput,
     UpsertSettingInput,
@@ -110,6 +111,58 @@ describe("SettingRepository.findPaged", () => {
             },
         });
         expect(mockedFindMany.mock.calls[0][0]?.where).toEqual(mockedCount.mock.calls[0][0]?.where);
+    });
+});
+
+describe("一覧の絞り込み条件(countForList と findPaged の where)", () => {
+    // 同じ条件で count と findMany を呼び、それぞれに渡った where を返す
+    async function getWheres(filter: SettingListFilter) {
+        mockedCount.mockResolvedValue(0);
+        mockedFindMany.mockResolvedValue([]);
+
+        await SettingRepository.countForList(filter);
+        await SettingRepository.findPaged(filter, { skip: 0, take: 12 });
+
+        return {
+            count: mockedCount.mock.calls[0][0]?.where,
+            findMany: mockedFindMany.mock.calls[0][0]?.where,
+        };
+    }
+
+    // toEqual は値が undefined のキーを無視するため、キーが付かないことまで toStrictEqual で確かめる
+    it.each<{ name: string; filter: SettingListFilter; expected: Prisma.SettingWhereInput }>([
+        { name: "条件なし", filter: {}, expected: {} },
+        { name: "q と level が undefined", filter: { q: undefined, level: undefined }, expected: {} },
+        {
+            name: "q だけ(title の部分一致。説明文は対象にしない)",
+            filter: { q: "ストレート" },
+            expected: { title: { contains: "ストレート" } },
+        },
+        { name: "level だけ", filter: { level: "BEGINNER" }, expected: { level: "BEGINNER" } },
+        {
+            name: "q と level の両方",
+            filter: { q: "ストレート", level: "ADVANCED" },
+            expected: { title: { contains: "ストレート" }, level: "ADVANCED" },
+        },
+    ])("$name: count と findMany に同じ where を渡す", async ({ filter, expected }) => {
+        const wheres = await getWheres(filter);
+
+        expect(wheres.count).toStrictEqual(expected);
+        expect(wheres.findMany).toStrictEqual(expected);
+        expect(wheres.findMany).toStrictEqual(wheres.count);
+    });
+
+    // String.raw を使い、バックスラッシュを見たままの文字で書く
+    it.each([
+        { q: "%", contains: String.raw`\%` },
+        { q: "_", contains: String.raw`\_` },
+        { q: "\\", contains: String.raw`\\` },
+        { q: String.raw`100%_a\b%`, contains: String.raw`100\%\_a\\b\%` },
+    ])("q の LIKE の特殊文字をエスケープする($q)", async ({ q, contains }) => {
+        const wheres = await getWheres({ q });
+
+        expect(wheres.count).toStrictEqual({ title: { contains } });
+        expect(wheres.findMany).toStrictEqual({ title: { contains } });
     });
 });
 
