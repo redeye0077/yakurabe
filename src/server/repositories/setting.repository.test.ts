@@ -144,6 +144,50 @@ describe("一覧の絞り込み条件(countForList と findPaged の where)", ()
             filter: { q: "ストレート", level: "ADVANCED" },
             expected: { title: { contains: "ストレート" }, level: "ADVANCED" },
         },
+        {
+            name: "weight と maker が undefined",
+            filter: { weight: undefined, maker: undefined },
+            expected: {},
+        },
+        {
+            name: "weight が 0-18(18g未満)",
+            filter: { weight: "0-18" },
+            expected: { barrel: { weight: { gte: 0, lt: 18 } } },
+        },
+        {
+            name: "weight が 18-19(18g台)",
+            filter: { weight: "18-19" },
+            expected: { barrel: { weight: { gte: 18, lt: 19 } } },
+        },
+        {
+            name: "weight が 19-20(19g台)",
+            filter: { weight: "19-20" },
+            expected: { barrel: { weight: { gte: 19, lt: 20 } } },
+        },
+        {
+            name: "weight が 20-(20g以上。上限の lt は付けない)",
+            filter: { weight: "20-" },
+            expected: { barrel: { weight: { gte: 20 } } },
+        },
+        {
+            name: "maker だけ(バレルのメーカーの完全一致)",
+            filter: { maker: "TRiNiDAD" },
+            expected: { barrel: { maker: "TRiNiDAD" } },
+        },
+        {
+            name: "weight と maker の両方(barrel の条件が両方残る)",
+            filter: { weight: "18-19", maker: "TRiNiDAD" },
+            expected: { barrel: { weight: { gte: 18, lt: 19 }, maker: "TRiNiDAD" } },
+        },
+        {
+            name: "4条件すべて",
+            filter: { q: "ストレート", level: "INTERMEDIATE", weight: "20-", maker: "TRiNiDAD" },
+            expected: {
+                title: { contains: "ストレート" },
+                level: "INTERMEDIATE",
+                barrel: { weight: { gte: 20 }, maker: "TRiNiDAD" },
+            },
+        },
     ])("$name: count と findMany に同じ where を渡す", async ({ filter, expected }) => {
         const wheres = await getWheres(filter);
 

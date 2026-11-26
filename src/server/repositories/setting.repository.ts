@@ -2,6 +2,7 @@ import { Prisma, type SettingLevel as PrismaSettingLevel } from "@prisma/client"
 import { prisma } from "@/lib/prisma";
 import type { SettingLevel } from "@/schemas/setting-level";
 import type { SettingListQuery } from "@/schemas/setting-list-query";
+import { SETTING_WEIGHT_RANGES } from "@/schemas/setting-search-range";
 
 // 自前の SettingLevel(src/schemas/setting-level.ts)と Prisma の enum が同じ値か、双方向で型チェックする。
 // 片方にだけ値を足す・消すと、どちらかが false になり typecheck で失敗する(実行時には何もしない)
@@ -42,8 +43,8 @@ const settingListItemSelect = {
 
 export type SettingListItemRecord = Prisma.SettingGetPayload<{ select: typeof settingListItemSelect }>;
 
-// 一覧の絞り込み条件。where に反映している条件だけを持つ(price・weight・maker は where を書くときに足す)
-export type SettingListFilter = Pick<SettingListQuery, "q" | "level">;
+// 一覧の絞り込み条件。where に反映している条件だけを持つ(price は where を書くときに足す)
+export type SettingListFilter = Pick<SettingListQuery, "q" | "level" | "weight" | "maker">;
 
 // LIKE の特殊文字(\ % _)を文字どおりに探すためのエスケープ。Prisma の contains はエスケープしない
 function escapeLike(value: string): string {
@@ -59,6 +60,21 @@ function buildSettingListWhere(filter: SettingListFilter): Prisma.SettingWhereIn
   }
   if (filter.level !== undefined) {
     where.level = filter.level;
+  }
+
+  // 重量(バレル重量)とメーカー(バレルのメーカー)はどちらも barrel の条件なので、1つのオブジェクトにまとめる
+  const barrel: Prisma.BarrelWhereInput = {};
+  if (filter.weight !== undefined) {
+    const { min, max } = SETTING_WEIGHT_RANGES[filter.weight];
+    // 下限は含み、上限は含まない。上限が無い区切り(20g以上)は lt を付けない
+    barrel.weight = max === null ? { gte: min } : { gte: min, lt: max };
+  }
+  if (filter.maker !== undefined) {
+    // 完全一致。照合順序(utf8mb4_unicode_ci)のため大文字小文字は区別されない
+    barrel.maker = filter.maker;
+  }
+  if (Object.keys(barrel).length > 0) {
+    where.barrel = barrel;
   }
   return where;
 }
