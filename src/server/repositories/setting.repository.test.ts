@@ -20,6 +20,7 @@ vi.mock("@/lib/prisma", () => ({
             upsert: vi.fn(),
             delete: vi.fn(),
         },
+        $queryRaw: vi.fn(),
     },
 }));
 
@@ -30,6 +31,7 @@ const mockedCreate = vi.mocked(prisma.setting.create);
 const mockedUpdate = vi.mocked(prisma.setting.update);
 const mockedUpsert = vi.mocked(prisma.setting.upsert);
 const mockedDelete = vi.mocked(prisma.setting.delete);
+const mockedQueryRaw = vi.mocked(prisma.$queryRaw);
 
 function createKnownRequestError(code: string) {
     return new Prisma.PrismaClientKnownRequestError("test error", { code, clientVersion: "test" });
@@ -188,6 +190,37 @@ describe("一覧の絞り込み条件(countForList と findPaged の where)", ()
                 barrel: { weight: { gte: 20 }, maker: "TRiNiDAD" },
             },
         },
+        {
+            name: "idsInPriceRange が undefined",
+            filter: { idsInPriceRange: undefined },
+            expected: {},
+        },
+        {
+            name: "idsInPriceRange あり(id の in)",
+            filter: { idsInPriceRange: ["setting-1", "setting-2"] },
+            expected: { id: { in: ["setting-1", "setting-2"] } },
+        },
+        {
+            name: "idsInPriceRange が空配列(0件になる in: [])",
+            filter: { idsInPriceRange: [] },
+            expected: { id: { in: [] } },
+        },
+        {
+            name: "5条件すべて",
+            filter: {
+                q: "ストレート",
+                level: "INTERMEDIATE",
+                weight: "20-",
+                maker: "TRiNiDAD",
+                idsInPriceRange: ["setting-1"],
+            },
+            expected: {
+                title: { contains: "ストレート" },
+                level: "INTERMEDIATE",
+                barrel: { weight: { gte: 20 }, maker: "TRiNiDAD" },
+                id: { in: ["setting-1"] },
+            },
+        },
     ])("$name: count と findMany に同じ where を渡す", async ({ filter, expected }) => {
         const wheres = await getWheres(filter);
 
@@ -207,6 +240,74 @@ describe("一覧の絞り込み条件(countForList と findPaged の where)", ()
 
         expect(wheres.count).toStrictEqual({ title: { contains } });
         expect(wheres.findMany).toStrictEqual({ title: { contains } });
+    });
+});
+
+describe("SettingRepository.findIdsByTotalPrice", () => {
+    // $queryRaw に渡った SQL の文字列とパラメータを返す。
+    // このバージョンの Prisma は Sql クラスを実行時に公開していないため、instanceof ではなく形で確かめる
+    function getQuery(): { sql: string; values: unknown[] } {
+        const query: unknown = mockedQueryRaw.mock.calls[0][0];
+        if (
+            typeof query !== "object" ||
+            query === null ||
+            !("sql" in query) ||
+            typeof query.sql !== "string" ||
+            !("values" in query) ||
+            !Array.isArray(query.values)
+        ) {
+            throw new Error("$queryRaw に Prisma.sql で組み立てた SQL が渡されていない");
+        }
+        return { sql: query.sql, values: query.values };
+    }
+
+    it.each([
+        { price: "0-10000", values: [0, 10000] },
+        { price: "10000-15000", values: [10000, 15000] },
+        { price: "15000-20000", values: [15000, 20000] },
+        { price: "20000-25000", values: [20000, 25000] },
+    ] as const)("上限ありの区切り($price)は下限以上・上限未満をパラメータで渡す", async ({ price, values }) => {
+        mockedQueryRaw.mockResolvedValue([]);
+
+        await SettingRepository.findIdsByTotalPrice(price);
+
+        const query = getQuery();
+        expect(query.values).toEqual(values);
+        expect(query.sql).toContain(">= ?");
+        expect(query.sql).toContain("< ?");
+    });
+
+    it("上限なしの区切り(25000-)は下限だけで絞り込む", async () => {
+        mockedQueryRaw.mockResolvedValue([]);
+
+        await SettingRepository.findIdsByTotalPrice("25000-");
+
+        const query = getQuery();
+        expect(query.values).toEqual([25000]);
+        expect(query.sql).toContain(">= ?");
+        expect(query.sql).not.toContain("<");
+    });
+
+    it("合計価格はシャフトを LEFT JOIN し、シャフトが無ければ 0 として計算する", async () => {
+        mockedQueryRaw.mockResolvedValue([]);
+
+        await SettingRepository.findIdsByTotalPrice("10000-15000");
+
+        const sql = getQuery().sql;
+        expect(sql).toContain("LEFT JOIN shaft sh ON sh.id = s.shaftId");
+        expect(sql).toContain("(b.price + COALESCE(sh.price, 0) + f.price + t.price)");
+    });
+
+    it("取得した行の id だけを配列で返す", async () => {
+        mockedQueryRaw.mockResolvedValue([{ id: "setting-1" }, { id: "setting-2" }]);
+
+        await expect(SettingRepository.findIdsByTotalPrice("0-10000")).resolves.toEqual(["setting-1", "setting-2"]);
+    });
+
+    it("該当が無ければ空配列を返す", async () => {
+        mockedQueryRaw.mockResolvedValue([]);
+
+        await expect(SettingRepository.findIdsByTotalPrice("25000-")).resolves.toEqual([]);
     });
 });
 
