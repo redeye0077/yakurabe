@@ -88,17 +88,17 @@ describe("SettingsPage", () => {
 
         render(await renderPage());
 
-        expect(SettingService.listPaged).toHaveBeenCalledWith({ page: 1, pageSize: 12 });
+        expect(SettingService.listPaged).toHaveBeenCalledWith({ page: 1, pageSize: 12, search: {} });
     });
 
     it("?page=2 なら 2 ページ目を取得する。不正な値は 1 ページ目として取得する", async () => {
         vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
 
         render(await renderPage({ page: "2" }));
-        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 12 });
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 12, search: {} });
 
         render(await renderPage({ page: "abc" }));
-        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 1, pageSize: 12 });
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 1, pageSize: 12, search: {} });
     });
 
     it("補正後のページをもとに「全N件中 X〜Y件」とページネーションを表示する", async () => {

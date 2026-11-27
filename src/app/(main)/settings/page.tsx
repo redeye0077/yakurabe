@@ -28,6 +28,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const { items, total, page, pageSize, totalPages } = await SettingService.listPaged({
     page: query.page,
     pageSize: SETTINGS_PAGE_SIZE,
+    search: {},
   });
 
   // リンクは今のクエリを引き継いで page だけを差し替える

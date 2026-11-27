@@ -63,6 +63,10 @@ export const settingListQuerySchema = z.object({
 
 export type SettingListQuery = z.infer<typeof settingListQuerySchema>;
 
+// 一覧の検索条件から page を除いたもの。Service が受け取り、検索フォームも使う。
+// price は区切りのキーのまま(合計価格の範囲に入る id への変換は Service が行う)
+export type SettingListSearch = Omit<SettingListQuery, "page">;
+
 // searchParams から一覧の検索条件を取り出す。不正な値は既定値(page は 1、ほかは条件なし)にするため、失敗しない
 export function parseSettingListQuery(searchParams: SearchParams): SettingListQuery {
   return settingListQuerySchema.parse(searchParams);
