@@ -32,6 +32,20 @@ describe("BarrelRepository.findAll", () => {
     });
 });
 
+describe("BarrelRepository.findDistinctMakers", () => {
+    it("メーカーだけを重複なしで、名前の昇順に取得する", async () => {
+        mockedFindMany.mockResolvedValue([]);
+
+        await BarrelRepository.findDistinctMakers();
+
+        expect(mockedFindMany).toHaveBeenCalledWith({
+            distinct: ["maker"],
+            select: { maker: true },
+            orderBy: { maker: "asc" },
+        });
+    });
+});
+
 describe("BarrelRepository.findById", () => {
     it("idで1件を、判定に必要な項目だけ取得する", async () => {
         mockedFindUnique.mockResolvedValue(null);

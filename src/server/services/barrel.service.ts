@@ -18,6 +18,16 @@ export const BarrelService = {
     }));
   },
 
+  /**
+   * 一覧の検索フォームで、バレルのメーカーの選択肢に使う。
+   * listAll と同じく Server Component から直接呼ぶ。並び順は Repository の名前の昇順のまま
+   */
+  async listMakers(): Promise<string[]> {
+    const rows = await BarrelRepository.findDistinctMakers();
+
+    return rows.map((row) => row.maker);
+  },
+
   // Seed専用。APIからは公開しない。Seedを再実行しても重複しないよう固定idでupsertする
   async upsert(id: string, data: CreateBarrelInput) {
     return BarrelRepository.upsert(id, data);
