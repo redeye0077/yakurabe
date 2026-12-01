@@ -1,6 +1,7 @@
 import {
   CreateSettingRecordInput,
   SettingCompareRecord,
+  SettingListFilter,
   SettingListItemRecord,
   SettingRepository,
   UpdateSettingRecordInput,
@@ -38,6 +39,7 @@ import {
   type SettingImageType,
 } from "@/lib/setting-image";
 import { getObjectStorage } from "@/server/storage/get-object-storage";
+import type { SettingListSearch } from "@/schemas/setting-list-query";
 
 // 登録フォームから受け取る入力。投稿者はセッションから決める。imageKey は画面が S3 にアップロードした画像のキー(任意)
 export type CreateSettingServiceInput = Omit<CreateSettingRecordInput, "userId">;
@@ -196,11 +198,22 @@ export const SettingService = {
 
   /**
    * /settings 用。件数を数えてから page を 1〜最後のページに補正し、そのページの分だけ新着順で返す。
-   * 0件のときは totalPages を 1 にし、page は 1 になる
+   * 0件のときは totalPages を 1 にし、page は 1 になる。
+   * price があれば、合計価格が範囲内の id を先に1回だけ取り、count と findPaged の両方に同じ filter で渡す
+   * (生 SQL を2回実行しないため)。id が0件でも早めには返さず、そのまま0件として補正する
    */
-  async listPaged(options: { page: number; pageSize: number }): Promise<SettingListPageDto> {
+  async listPaged(options: {
+    page: number;
+    pageSize: number;
+    search: SettingListSearch;
+  }): Promise<SettingListPageDto> {
     const { pageSize } = options;
-    const filter = {};
+    const { price, ...rest } = options.search;
+    // price が無ければ idsInPriceRange のキー自体を付けない(付けると id の条件が入る)
+    const filter: SettingListFilter =
+      price === undefined
+        ? rest
+        : { ...rest, idsInPriceRange: await SettingRepository.findIdsByTotalPrice(price) };
 
     const total = await SettingRepository.countForList(filter);
     const totalPages = Math.max(1, Math.ceil(total / pageSize));

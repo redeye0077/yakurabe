@@ -6,11 +6,13 @@ import { BarrelRepository } from "@/server/repositories/barrel.repository";
 vi.mock("@/server/repositories/barrel.repository", () => ({
     BarrelRepository: {
         findAll: vi.fn(),
+        findDistinctMakers: vi.fn(),
         upsert: vi.fn(),
     },
 }));
 
 const mockedFindAll = vi.mocked(BarrelRepository.findAll);
+const mockedFindDistinctMakers = vi.mocked(BarrelRepository.findDistinctMakers);
 const mockedUpsert = vi.mocked(BarrelRepository.upsert);
 
 function createMockBarrel(overrides: Partial<Barrel> = {}): Barrel {
@@ -67,6 +69,29 @@ describe("BarrelService.listAll", () => {
         expect(Object.keys(result[0]).sort()).toEqual(
             ["id", "name", "price", "weight"].sort()
         );
+    });
+});
+
+describe("BarrelService.listMakers", () => {
+    it("Repositoryのメーカー一覧を呼び、Repositoryの並び順のまま文字列の配列にして返す", async () => {
+        mockedFindDistinctMakers.mockResolvedValue([
+            { maker: "COSMO DARTS" },
+            { maker: "TARGET" },
+            { maker: "TRiNiDAD" },
+        ]);
+
+        const result = await BarrelService.listMakers();
+
+        expect(mockedFindDistinctMakers).toHaveBeenCalledTimes(1);
+        expect(result).toEqual(["COSMO DARTS", "TARGET", "TRiNiDAD"]);
+    });
+
+    it("バレルが0件の場合は空配列を返す", async () => {
+        mockedFindDistinctMakers.mockResolvedValue([]);
+
+        const result = await BarrelService.listMakers();
+
+        expect(result).toEqual([]);
     });
 });
 

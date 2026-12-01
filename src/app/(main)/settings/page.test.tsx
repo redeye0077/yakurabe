@@ -4,6 +4,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SettingsPage from "@/app/(main)/settings/page";
 import { SettingService } from "@/server/services/setting.service";
+import { BarrelService } from "@/server/services/barrel.service";
 import type { SettingListItemDto, SettingListPageDto } from "@/server/dto/setting.dto";
 import type { SearchParams } from "@/schemas/setting-list-query";
 import { useSettingCompareStore } from "@/stores/setting-compare-store";
@@ -14,6 +15,15 @@ vi.mock("next/server", () => ({
 
 vi.mock("@/server/services/setting.service", () => ({
     SettingService: { listPaged: vi.fn() },
+}));
+
+vi.mock("@/server/services/barrel.service", () => ({
+    BarrelService: { listMakers: vi.fn() },
+}));
+
+// 検索フォームが useRouter を使う
+vi.mock("next/navigation", () => ({
+    useRouter: () => ({ push: vi.fn() }),
 }));
 
 const SAMPLE_IMAGE_NOTE =
@@ -55,6 +65,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     // 比較の選択はモジュールに1つの store に残るため、テストごとに初期状態に戻す
     useSettingCompareStore.setState(useSettingCompareStore.getInitialState(), true);
+    vi.mocked(BarrelService.listMakers).mockResolvedValue([]);
 });
 
 describe("SettingsPage", () => {
@@ -88,17 +99,17 @@ describe("SettingsPage", () => {
 
         render(await renderPage());
 
-        expect(SettingService.listPaged).toHaveBeenCalledWith({ page: 1, pageSize: 12 });
+        expect(SettingService.listPaged).toHaveBeenCalledWith({ page: 1, pageSize: 12, search: {} });
     });
 
     it("?page=2 なら 2 ページ目を取得する。不正な値は 1 ページ目として取得する", async () => {
         vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
 
         render(await renderPage({ page: "2" }));
-        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 12 });
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 12, search: {} });
 
         render(await renderPage({ page: "abc" }));
-        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 1, pageSize: 12 });
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 1, pageSize: 12, search: {} });
     });
 
     it("補正後のページをもとに「全N件中 X〜Y件」とページネーションを表示する", async () => {
@@ -162,6 +173,93 @@ describe("SettingsPage", () => {
         expect(screen.getByText("まだセッティングが投稿されていません")).toBeInTheDocument();
         expect(screen.queryByText(/^全\d+件中/)).not.toBeInTheDocument();
         expect(screen.queryByRole("navigation", { name: "ページ" })).not.toBeInTheDocument();
+    });
+
+    describe("検索", () => {
+        it("URL の検索条件を page と分けて listPaged の search に渡す", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
+
+            render(
+                await renderPage({
+                    q: "安定",
+                    level: "BEGINNER",
+                    price: "15000-20000",
+                    weight: "18-19",
+                    maker: "TARGET",
+                    page: "2",
+                }),
+            );
+
+            expect(SettingService.listPaged).toHaveBeenCalledWith({
+                page: 2,
+                pageSize: 12,
+                search: { q: "安定", level: "BEGINNER", price: "15000-20000", weight: "18-19", maker: "TARGET" },
+            });
+        });
+
+        it("不正な値の条件は search から外す(undefined にする)", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
+
+            render(await renderPage({ level: "xxx", price: "1-2", weight: "", q: "  " }));
+
+            expect(SettingService.listPaged).toHaveBeenCalledWith({
+                page: 1,
+                pageSize: 12,
+                search: { q: undefined, level: undefined, price: undefined, weight: undefined, maker: undefined },
+            });
+        });
+
+        it("listMakers の結果をメーカーの選択肢に並べ、URL の条件を入力欄の初期値にする", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
+            vi.mocked(BarrelService.listMakers).mockResolvedValue(["COSMO DARTS", "TARGET"]);
+
+            render(await renderPage({ q: "安定", maker: "TARGET", price: "25000-" }));
+
+            const makerSelect = screen.getByLabelText("メーカー(バレルのみ)");
+            expect(within(makerSelect).getAllByRole("option").map((option) => option.textContent)).toEqual([
+                "指定なし",
+                "COSMO DARTS",
+                "TARGET",
+            ]);
+            expect(makerSelect).toHaveValue("TARGET");
+            expect(screen.getByLabelText("名前")).toHaveValue("安定");
+            expect(screen.getByLabelText("合計価格")).toHaveValue("25000-");
+        });
+
+        it("検索フォームは見出しより後ろ、件数の表示より前に置く", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
+
+            render(await renderPage());
+
+            const heading = screen.getByRole("heading", { level: 1, name: "セッティング一覧" });
+            const form = screen.getByRole("search");
+            const count = screen.getByText("全1件中 1〜1件");
+            expect(heading.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+            expect(form.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        });
+
+        it("条件があって0件のときは「条件に合うセッティングが見つかりませんでした」を出す", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(
+                makePage({ items: [], total: 0, page: 1, totalPages: 1 }),
+            );
+
+            render(await renderPage({ q: "存在しない名前" }));
+
+            expect(screen.getByText("条件に合うセッティングが見つかりませんでした")).toBeInTheDocument();
+            expect(screen.queryByText("まだセッティングが投稿されていません")).not.toBeInTheDocument();
+            expect(screen.queryByText(/^全\d+件中/)).not.toBeInTheDocument();
+        });
+
+        it("不正な値だけの0件は条件なしとして、既存の空表示を出す", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(
+                makePage({ items: [], total: 0, page: 1, totalPages: 1 }),
+            );
+
+            render(await renderPage({ level: "xxx" }));
+
+            expect(screen.getByText("まだセッティングが投稿されていません")).toBeInTheDocument();
+            expect(screen.queryByText("条件に合うセッティングが見つかりませんでした")).not.toBeInTheDocument();
+        });
     });
 
     describe("比較", () => {
