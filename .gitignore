@@ -44,4 +44,6 @@ next-env.d.ts
 # デプロイ用SSH鍵
 deploy_key
 deploy_key.pub
-EOF
+
+# 実装の図解(ローカルだけで使う)
+/docs/diagrams/

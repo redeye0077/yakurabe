@@ -9,6 +9,17 @@ export const BarrelRepository = {
     });
   },
 
+  // 検索フォームのメーカーの選択肢に使う。バレルのマスタにあるメーカーを重複なしで名前順に返す。
+  // distinct は Prisma がアプリ側で文字列の完全一致でまとめる(大文字・小文字だけ違う表記は別扱い)。
+  // 並び順は SQL の ORDER BY のため、照合順序(utf8mb4_unicode_ci)に従う
+  async findDistinctMakers() {
+    return prisma.barrel.findMany({
+      distinct: ["maker"],
+      select: { maker: true },
+      orderBy: { maker: "asc" },
+    });
+  },
+
   // セッティング登録時に、選んだバレルが存在するかの確認に使う。無ければ null を返す
   async findById(id: string) {
     return prisma.barrel.findUnique({

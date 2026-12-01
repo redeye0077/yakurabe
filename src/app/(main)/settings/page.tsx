@@ -1,7 +1,9 @@
 import { connection } from "next/server";
 import { SettingService } from "@/server/services/setting.service";
+import { BarrelService } from "@/server/services/barrel.service";
 import { SettingGrid } from "@/components/features/setting/setting-grid";
 import { SampleImageNote } from "@/components/features/setting/sample-image-note";
+import { SettingSearchForm } from "@/components/features/setting/setting-search-form";
 import { CompareToggleButton } from "@/components/features/compare/compare-toggle-button";
 import { CompareBar } from "@/components/features/compare/compare-bar";
 import { PaginationNav, type PaginationNavItem } from "@/components/common/pagination-nav";
@@ -22,13 +24,16 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   await connection();
 
   const params = await searchParams;
-  const query = parseSettingListQuery(params);
+  // page と検索条件を分ける。不正な値は parse で条件なし(undefined)になっている
+  const { page: requestedPage, ...search } = parseSettingListQuery(params);
+  const hasSearch = Object.values(search).some((value) => value !== undefined);
 
-  // 未ログインでも閲覧できる。新着順で1ページ12件。範囲外の page は Service が最後のページ(0件なら1)に補正する
-  const { items, total, page, pageSize, totalPages } = await SettingService.listPaged({
-    page: query.page,
-    pageSize: SETTINGS_PAGE_SIZE,
-  });
+  // 未ログインでも閲覧できる。新着順で1ページ12件。範囲外の page は Service が最後のページ(0件なら1)に補正する。
+  // 検索フォームのメーカーの選択肢は一覧と関係なく取れるため、並べて取得する
+  const [{ items, total, page, pageSize, totalPages }, makers] = await Promise.all([
+    SettingService.listPaged({ page: requestedPage, pageSize: SETTINGS_PAGE_SIZE, search }),
+    BarrelService.listMakers(),
+  ]);
 
   // リンクは今のクエリを引き継いで page だけを差し替える
   const hrefFor = (target: number) => buildPageHref(SETTINGS_LIST_PATH, params, target);
@@ -45,6 +50,9 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         セッティング一覧
       </h1>
       <SampleImageNote className="mt-2" />
+      <div className="mt-6">
+        <SettingSearchForm search={search} makers={makers} />
+      </div>
       {total > 0 && (
         <p className="mt-4 text-[14px] text-brand-muted">
           全{total}件中 {from}〜{to}件
@@ -54,6 +62,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
         <SettingGrid
           settings={items}
           headingLevel={2}
+          // 条件なしの0件は既定の文言(まだ投稿が無い)のままにする
+          emptyMessage={hasSearch ? "条件に合うセッティングが見つかりませんでした" : undefined}
           renderActions={(setting) => <CompareToggleButton settingId={setting.id} title={setting.title} />}
         />
       </div>

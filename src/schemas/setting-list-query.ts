@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { settingLevelSchema } from "@/schemas/setting-level";
+import { settingPriceRangeSchema, settingWeightRangeSchema } from "@/schemas/setting-search-range";
 
 // /settings の1ページあたりの件数
 export const SETTINGS_PAGE_SIZE = 12;
@@ -28,14 +30,44 @@ const pageSchema = z.unknown().optional().transform((value): number => {
   return Math.max(page, 1);
 });
 
-// 一覧の検索条件。level・名前検索を足すときは、ここに項目を追加する
+// 自由な文字列の条件。前後の空白(全角を含む)を除く。空文字・空白のみ・配列・未指定は undefined(条件なし)にする
+const trimmedTextSchema = z.string().trim().min(1).optional().catch(undefined);
+
+/**
+ * q(タイトルの検索語)の値。
+ * 途中の空白は残す(単語に分けず、1つの文字列として部分一致で探す)。
+ * 長さの上限は付けない。長すぎる語を条件なしにすると全件が出てしまうため、そのまま探して0件にする
+ */
+const qSchema = trimmedTextSchema;
+
+// level(対象レベル)の値。決められた値以外(空文字・配列を含む)と未指定は undefined(条件なし)にする
+const levelSchema = settingLevelSchema.optional().catch(undefined);
+
+// price(合計価格)・weight(バレル重量)の値。区切りのキーのまま返し、範囲への変換は Repository で行う。
+// 決められたキー以外(空文字・配列を含む)と未指定は undefined(条件なし)にする
+const priceSchema = settingPriceRangeSchema.optional().catch(undefined);
+const weightSchema = settingWeightRangeSchema.optional().catch(undefined);
+
+// maker(バレルのメーカー)の値。DB にあるかはここでは確かめない(無いメーカーは0件になる)
+const makerSchema = trimmedTextSchema;
+
+// 一覧の検索条件。page 以外は、条件なしを undefined で表す
 export const settingListQuerySchema = z.object({
   page: pageSchema,
+  q: qSchema,
+  level: levelSchema,
+  price: priceSchema,
+  weight: weightSchema,
+  maker: makerSchema,
 });
 
 export type SettingListQuery = z.infer<typeof settingListQuerySchema>;
 
-// searchParams から一覧の検索条件を取り出す。不正な値は既定値にするため、失敗しない
+// 一覧の検索条件から page を除いたもの。Service が受け取り、検索フォームも使う。
+// price は区切りのキーのまま(合計価格の範囲に入る id への変換は Service が行う)
+export type SettingListSearch = Omit<SettingListQuery, "page">;
+
+// searchParams から一覧の検索条件を取り出す。不正な値は既定値(page は 1、ほかは条件なし)にするため、失敗しない
 export function parseSettingListQuery(searchParams: SearchParams): SettingListQuery {
   return settingListQuerySchema.parse(searchParams);
 }

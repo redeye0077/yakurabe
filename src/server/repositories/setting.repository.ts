@@ -1,6 +1,12 @@
 import { Prisma, type SettingLevel as PrismaSettingLevel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { SettingLevel } from "@/schemas/setting-level";
+import type { SettingListQuery } from "@/schemas/setting-list-query";
+import {
+  SETTING_PRICE_RANGES,
+  SETTING_WEIGHT_RANGES,
+  type SettingPriceRangeKey,
+} from "@/schemas/setting-search-range";
 
 // 自前の SettingLevel(src/schemas/setting-level.ts)と Prisma の enum が同じ値か、双方向で型チェックする。
 // 片方にだけ値を足す・消すと、どちらかが false になり typecheck で失敗する(実行時には何もしない)
@@ -41,13 +47,49 @@ const settingListItemSelect = {
 
 export type SettingListItemRecord = Prisma.SettingGetPayload<{ select: typeof settingListItemSelect }>;
 
-// 一覧の絞り込み条件。今は条件なし。level・名前検索を足すときは、ここと buildSettingListWhere に追加する
-export type SettingListFilter = Record<string, never>;
+// 一覧の絞り込み条件。where に反映している条件だけを持つ。
+// 合計価格は保存していないため where では絞り込めない。price は findIdsByTotalPrice で先に id を取り、
+// idsInPriceRange として渡す(count と findMany で生 SQL を2回実行しないため)
+export type SettingListFilter = Pick<SettingListQuery, "q" | "level" | "weight" | "maker"> & {
+  // 合計価格が範囲内のセッティングの id。undefined なら条件なし。空配列なら0件になる
+  idsInPriceRange?: readonly string[];
+};
 
-// 一覧の where を作る。件数(count)と取得(findMany)で同じ条件になるよう、ここだけで組み立てる
+// LIKE の特殊文字(\ % _)を文字どおりに探すためのエスケープ。Prisma の contains はエスケープしない
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+// 一覧の where を作る。件数(count)と取得(findMany)で同じ条件になるよう、ここだけで組み立てる。
+// undefined の条件は付けない
 function buildSettingListWhere(filter: SettingListFilter): Prisma.SettingWhereInput {
-  void filter;
-  return {};
+  const where: Prisma.SettingWhereInput = {};
+  if (filter.q !== undefined) {
+    where.title = { contains: escapeLike(filter.q) };
+  }
+  if (filter.level !== undefined) {
+    where.level = filter.level;
+  }
+
+  // 重量(バレル重量)とメーカー(バレルのメーカー)はどちらも barrel の条件なので、1つのオブジェクトにまとめる
+  const barrel: Prisma.BarrelWhereInput = {};
+  if (filter.weight !== undefined) {
+    const { min, max } = SETTING_WEIGHT_RANGES[filter.weight];
+    // 下限は含み、上限は含まない。上限が無い区切り(20g以上)は lt を付けない
+    barrel.weight = max === null ? { gte: min } : { gte: min, lt: max };
+  }
+  if (filter.maker !== undefined) {
+    // 完全一致。照合順序(utf8mb4_unicode_ci)のため大文字小文字は区別されない
+    barrel.maker = filter.maker;
+  }
+  if (Object.keys(barrel).length > 0) {
+    where.barrel = barrel;
+  }
+
+  if (filter.idsInPriceRange !== undefined) {
+    where.id = { in: [...filter.idsInPriceRange] };
+  }
+  return where;
 }
 
 // 比較ページの表示と差分の計算に必要な項目。パーツの同じ/違うを id で判定するため、一覧用の select にパーツの id を足す
@@ -143,6 +185,29 @@ export const SettingRepository = {
       take: paging.take,
       select: settingListItemSelect,
     });
+  },
+
+  /**
+   * /settings の price(合計価格)の絞り込み用。合計価格が区切りの範囲内のセッティングの id を返す(順不同)。
+   * 下限は含み、上限は含まない。上限が無い区切りは下限だけで絞り込む。
+   * 合計価格の計算は calcTotalPrice(src/lib/setting-price.ts)と同じルールにする
+   * (一体型フライトはシャフトが null のため、LEFT JOIN してシャフト分を 0 にする)。
+   * min・max は Prisma.sql のパラメータとして渡し、文字列の連結で SQL を作らない
+   */
+  async findIdsByTotalPrice(price: SettingPriceRangeKey): Promise<string[]> {
+    const { min, max } = SETTING_PRICE_RANGES[price];
+    const totalPrice = Prisma.sql`(b.price + COALESCE(sh.price, 0) + f.price + t.price)`;
+    const upper = max === null ? Prisma.empty : Prisma.sql`AND ${totalPrice} < ${max}`;
+    const rows = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT s.id
+      FROM setting s
+      JOIN barrel b ON b.id = s.barrelId
+      LEFT JOIN shaft sh ON sh.id = s.shaftId
+      JOIN flight f ON f.id = s.flightId
+      JOIN tip t ON t.id = s.tipId
+      WHERE ${totalPrice} >= ${min} ${upper}
+    `);
+    return rows.map((row) => row.id);
   },
 
   // マイページ用。指定したユーザーの投稿を新着順で全件返す

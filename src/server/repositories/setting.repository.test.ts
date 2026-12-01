@@ -3,6 +3,7 @@ import { Prisma, type Setting } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
     CreateSettingRecordInput,
+    SettingListFilter,
     SettingRepository,
     UpdateSettingRecordInput,
     UpsertSettingInput,
@@ -19,6 +20,7 @@ vi.mock("@/lib/prisma", () => ({
             upsert: vi.fn(),
             delete: vi.fn(),
         },
+        $queryRaw: vi.fn(),
     },
 }));
 
@@ -29,6 +31,7 @@ const mockedCreate = vi.mocked(prisma.setting.create);
 const mockedUpdate = vi.mocked(prisma.setting.update);
 const mockedUpsert = vi.mocked(prisma.setting.upsert);
 const mockedDelete = vi.mocked(prisma.setting.delete);
+const mockedQueryRaw = vi.mocked(prisma.$queryRaw);
 
 function createKnownRequestError(code: string) {
     return new Prisma.PrismaClientKnownRequestError("test error", { code, clientVersion: "test" });
@@ -110,6 +113,201 @@ describe("SettingRepository.findPaged", () => {
             },
         });
         expect(mockedFindMany.mock.calls[0][0]?.where).toEqual(mockedCount.mock.calls[0][0]?.where);
+    });
+});
+
+describe("一覧の絞り込み条件(countForList と findPaged の where)", () => {
+    // 同じ条件で count と findMany を呼び、それぞれに渡った where を返す
+    async function getWheres(filter: SettingListFilter) {
+        mockedCount.mockResolvedValue(0);
+        mockedFindMany.mockResolvedValue([]);
+
+        await SettingRepository.countForList(filter);
+        await SettingRepository.findPaged(filter, { skip: 0, take: 12 });
+
+        return {
+            count: mockedCount.mock.calls[0][0]?.where,
+            findMany: mockedFindMany.mock.calls[0][0]?.where,
+        };
+    }
+
+    // toEqual は値が undefined のキーを無視するため、キーが付かないことまで toStrictEqual で確かめる
+    it.each<{ name: string; filter: SettingListFilter; expected: Prisma.SettingWhereInput }>([
+        { name: "条件なし", filter: {}, expected: {} },
+        { name: "q と level が undefined", filter: { q: undefined, level: undefined }, expected: {} },
+        {
+            name: "q だけ(title の部分一致。説明文は対象にしない)",
+            filter: { q: "ストレート" },
+            expected: { title: { contains: "ストレート" } },
+        },
+        { name: "level だけ", filter: { level: "BEGINNER" }, expected: { level: "BEGINNER" } },
+        {
+            name: "q と level の両方",
+            filter: { q: "ストレート", level: "ADVANCED" },
+            expected: { title: { contains: "ストレート" }, level: "ADVANCED" },
+        },
+        {
+            name: "weight と maker が undefined",
+            filter: { weight: undefined, maker: undefined },
+            expected: {},
+        },
+        {
+            name: "weight が 0-18(18g未満)",
+            filter: { weight: "0-18" },
+            expected: { barrel: { weight: { gte: 0, lt: 18 } } },
+        },
+        {
+            name: "weight が 18-19(18g台)",
+            filter: { weight: "18-19" },
+            expected: { barrel: { weight: { gte: 18, lt: 19 } } },
+        },
+        {
+            name: "weight が 19-20(19g台)",
+            filter: { weight: "19-20" },
+            expected: { barrel: { weight: { gte: 19, lt: 20 } } },
+        },
+        {
+            name: "weight が 20-(20g以上。上限の lt は付けない)",
+            filter: { weight: "20-" },
+            expected: { barrel: { weight: { gte: 20 } } },
+        },
+        {
+            name: "maker だけ(バレルのメーカーの完全一致)",
+            filter: { maker: "TRiNiDAD" },
+            expected: { barrel: { maker: "TRiNiDAD" } },
+        },
+        {
+            name: "weight と maker の両方(barrel の条件が両方残る)",
+            filter: { weight: "18-19", maker: "TRiNiDAD" },
+            expected: { barrel: { weight: { gte: 18, lt: 19 }, maker: "TRiNiDAD" } },
+        },
+        {
+            name: "4条件すべて",
+            filter: { q: "ストレート", level: "INTERMEDIATE", weight: "20-", maker: "TRiNiDAD" },
+            expected: {
+                title: { contains: "ストレート" },
+                level: "INTERMEDIATE",
+                barrel: { weight: { gte: 20 }, maker: "TRiNiDAD" },
+            },
+        },
+        {
+            name: "idsInPriceRange が undefined",
+            filter: { idsInPriceRange: undefined },
+            expected: {},
+        },
+        {
+            name: "idsInPriceRange あり(id の in)",
+            filter: { idsInPriceRange: ["setting-1", "setting-2"] },
+            expected: { id: { in: ["setting-1", "setting-2"] } },
+        },
+        {
+            name: "idsInPriceRange が空配列(0件になる in: [])",
+            filter: { idsInPriceRange: [] },
+            expected: { id: { in: [] } },
+        },
+        {
+            name: "5条件すべて",
+            filter: {
+                q: "ストレート",
+                level: "INTERMEDIATE",
+                weight: "20-",
+                maker: "TRiNiDAD",
+                idsInPriceRange: ["setting-1"],
+            },
+            expected: {
+                title: { contains: "ストレート" },
+                level: "INTERMEDIATE",
+                barrel: { weight: { gte: 20 }, maker: "TRiNiDAD" },
+                id: { in: ["setting-1"] },
+            },
+        },
+    ])("$name: count と findMany に同じ where を渡す", async ({ filter, expected }) => {
+        const wheres = await getWheres(filter);
+
+        expect(wheres.count).toStrictEqual(expected);
+        expect(wheres.findMany).toStrictEqual(expected);
+        expect(wheres.findMany).toStrictEqual(wheres.count);
+    });
+
+    // String.raw を使い、バックスラッシュを見たままの文字で書く
+    it.each([
+        { q: "%", contains: String.raw`\%` },
+        { q: "_", contains: String.raw`\_` },
+        { q: "\\", contains: String.raw`\\` },
+        { q: String.raw`100%_a\b%`, contains: String.raw`100\%\_a\\b\%` },
+    ])("q の LIKE の特殊文字をエスケープする($q)", async ({ q, contains }) => {
+        const wheres = await getWheres({ q });
+
+        expect(wheres.count).toStrictEqual({ title: { contains } });
+        expect(wheres.findMany).toStrictEqual({ title: { contains } });
+    });
+});
+
+describe("SettingRepository.findIdsByTotalPrice", () => {
+    // $queryRaw に渡った SQL の文字列とパラメータを返す。
+    // このバージョンの Prisma は Sql クラスを実行時に公開していないため、instanceof ではなく形で確かめる
+    function getQuery(): { sql: string; values: unknown[] } {
+        const query: unknown = mockedQueryRaw.mock.calls[0][0];
+        if (
+            typeof query !== "object" ||
+            query === null ||
+            !("sql" in query) ||
+            typeof query.sql !== "string" ||
+            !("values" in query) ||
+            !Array.isArray(query.values)
+        ) {
+            throw new Error("$queryRaw に Prisma.sql で組み立てた SQL が渡されていない");
+        }
+        return { sql: query.sql, values: query.values };
+    }
+
+    it.each([
+        { price: "0-10000", values: [0, 10000] },
+        { price: "10000-15000", values: [10000, 15000] },
+        { price: "15000-20000", values: [15000, 20000] },
+        { price: "20000-25000", values: [20000, 25000] },
+    ] as const)("上限ありの区切り($price)は下限以上・上限未満をパラメータで渡す", async ({ price, values }) => {
+        mockedQueryRaw.mockResolvedValue([]);
+
+        await SettingRepository.findIdsByTotalPrice(price);
+
+        const query = getQuery();
+        expect(query.values).toEqual(values);
+        expect(query.sql).toContain(">= ?");
+        expect(query.sql).toContain("< ?");
+    });
+
+    it("上限なしの区切り(25000-)は下限だけで絞り込む", async () => {
+        mockedQueryRaw.mockResolvedValue([]);
+
+        await SettingRepository.findIdsByTotalPrice("25000-");
+
+        const query = getQuery();
+        expect(query.values).toEqual([25000]);
+        expect(query.sql).toContain(">= ?");
+        expect(query.sql).not.toContain("<");
+    });
+
+    it("合計価格はシャフトを LEFT JOIN し、シャフトが無ければ 0 として計算する", async () => {
+        mockedQueryRaw.mockResolvedValue([]);
+
+        await SettingRepository.findIdsByTotalPrice("10000-15000");
+
+        const sql = getQuery().sql;
+        expect(sql).toContain("LEFT JOIN shaft sh ON sh.id = s.shaftId");
+        expect(sql).toContain("(b.price + COALESCE(sh.price, 0) + f.price + t.price)");
+    });
+
+    it("取得した行の id だけを配列で返す", async () => {
+        mockedQueryRaw.mockResolvedValue([{ id: "setting-1" }, { id: "setting-2" }]);
+
+        await expect(SettingRepository.findIdsByTotalPrice("0-10000")).resolves.toEqual(["setting-1", "setting-2"]);
+    });
+
+    it("該当が無ければ空配列を返す", async () => {
+        mockedQueryRaw.mockResolvedValue([]);
+
+        await expect(SettingRepository.findIdsByTotalPrice("25000-")).resolves.toEqual([]);
     });
 });
 
