@@ -19,6 +19,7 @@ model User {
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
   settings               Setting[]
+  favorites              Favorite[]
   emailVerificationToken EmailVerificationToken?
 
   @@map("user")
@@ -129,6 +130,7 @@ model Setting {
   shaft       Shaft?   @relation(fields: [shaftId], references: [id])
   tip         Tip      @relation(fields: [tipId], references: [id])
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  favorites   Favorite[]
 
   @@index([userId])
   @@index([barrelId])
@@ -136,6 +138,21 @@ model Setting {
   @@index([flightId])
   @@index([tipId])
   @@map("setting")
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  settingId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  setting   Setting  @relation(fields: [settingId], references: [id], onDelete: Cascade)
+
+  // 同じユーザーが同じセッティングを二重に登録しない(登録時の P2002 は「登録済み」として扱う)
+  @@unique([userId, settingId])
+  // 件数の集計と人気順の並び替えで settingId を引くため
+  @@index([settingId])
+  @@map("favorite")
 }
 
 enum FlightType {
