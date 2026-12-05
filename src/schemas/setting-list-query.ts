@@ -56,6 +56,12 @@ export const SETTING_LIST_SORTS = ["latest", "popular"] as const;
 
 export type SettingListSort = (typeof SETTING_LIST_SORTS)[number];
 
+// 並び順の表示名。一覧の並び順の切り替えに使う
+export const SETTING_LIST_SORT_LABELS: Record<SettingListSort, string> = {
+  latest: "新着順",
+  popular: "人気順",
+};
+
 // 既定の並び順。URL には付けない(sort が無い URL は新着順)
 export const DEFAULT_SETTING_LIST_SORT: SettingListSort = "latest";
 

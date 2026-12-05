@@ -4,15 +4,18 @@ import { BarrelService } from "@/server/services/barrel.service";
 import { SettingGrid } from "@/components/features/setting/setting-grid";
 import { SampleImageNote } from "@/components/features/setting/sample-image-note";
 import { SettingSearchForm } from "@/components/features/setting/setting-search-form";
+import { SettingSortNav } from "@/components/features/setting/setting-sort-nav";
 import { CompareToggleButton } from "@/components/features/compare/compare-toggle-button";
 import { CompareBar } from "@/components/features/compare/compare-bar";
 import { PaginationNav, type PaginationNavItem } from "@/components/common/pagination-nav";
 import { buildPageHref, buildPageItems, calcPageRange } from "@/lib/pagination";
 import {
+  DEFAULT_SETTING_LIST_SORT,
   parseSettingListQuery,
   SETTINGS_LIST_PATH,
   SETTINGS_PAGE_SIZE,
   type SearchParams,
+  type SettingListSort,
 } from "@/schemas/setting-list-query";
 
 type SettingsPageProps = {
@@ -44,6 +47,14 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   );
   const { from, to } = calcPageRange(page, pageSize, total);
 
+  // 並び順のリンクは検索条件を引き継ぎ、sort だけを差し替えて1ページ目に戻す。既定の新着順は sort を付けない
+  const sortHrefFor = (target: SettingListSort) =>
+    buildPageHref(
+      SETTINGS_LIST_PATH,
+      { ...params, sort: target === DEFAULT_SETTING_LIST_SORT ? undefined : target },
+      1,
+    );
+
   return (
     <section className="px-6 pt-10 pb-16 md:px-12">
       <h1 className="font-heading text-[24px] font-semibold text-brand-ink">
@@ -51,13 +62,20 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
       </h1>
       <SampleImageNote className="mt-2" />
       <div className="mt-6">
-        <SettingSearchForm search={search} makers={makers} />
+        <SettingSearchForm search={search} sort={sort} makers={makers} />
       </div>
-      {total > 0 && (
-        <p className="mt-4 text-[14px] text-brand-muted">
-          全{total}件中 {from}〜{to}件
-        </p>
-      )}
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+        {total > 0 && (
+          <p className="text-[14px] text-brand-muted">
+            全{total}件中 {from}〜{to}件
+          </p>
+        )}
+        <SettingSortNav
+          className="ml-auto"
+          current={sort}
+          hrefs={{ latest: sortHrefFor("latest"), popular: sortHrefFor("popular") }}
+        />
+      </div>
       <div className="mt-6">
         <SettingGrid
           settings={items}

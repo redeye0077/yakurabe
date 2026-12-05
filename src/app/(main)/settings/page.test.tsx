@@ -188,6 +188,50 @@ describe("SettingsPage", () => {
         expect(screen.queryByRole("navigation", { name: "ページ" })).not.toBeInTheDocument();
     });
 
+    describe("並び順", () => {
+        it("並び順のリンクは検索条件を引き継いで1ページ目に戻し、新着順は sort を付けない", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(
+                makePage({ total: 30, page: 2, totalPages: 3 }),
+            );
+
+            render(await renderPage({ page: "2", level: "BEGINNER" }));
+
+            const nav = screen.getByRole("navigation", { name: "並び順" });
+            expect(within(nav).getByRole("link", { name: "新着順" })).toHaveAttribute("href", "/settings?level=BEGINNER");
+            expect(within(nav).getByRole("link", { name: "新着順" })).toHaveAttribute("aria-current", "page");
+            expect(within(nav).getByRole("link", { name: "人気順" })).toHaveAttribute(
+                "href",
+                "/settings?level=BEGINNER&sort=popular",
+            );
+        });
+
+        it("人気順のときは人気順を選択中にし、ページのリンクと検索フォームが sort を引き継ぐ", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(
+                makePage({ total: 30, page: 1, totalPages: 3 }),
+            );
+
+            render(await renderPage({ sort: "popular" }));
+
+            const nav = screen.getByRole("navigation", { name: "並び順" });
+            expect(within(nav).getByRole("link", { name: "人気順" })).toHaveAttribute("aria-current", "page");
+            expect(within(nav).getByRole("link", { name: "新着順" })).toHaveAttribute("href", "/settings");
+            expect(screen.getByRole("link", { name: "次へ" })).toHaveAttribute("href", "/settings?sort=popular&page=2");
+            expect(screen.getByRole("search").querySelector('[name="sort"]')).toHaveValue("popular");
+            expect(screen.getByRole("link", { name: "条件をクリア" })).toHaveAttribute("href", "/settings?sort=popular");
+        });
+
+        it("不正な sort は新着順を選択中にし、並び順のリンクでは正しい値に置き換える", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
+
+            render(await renderPage({ sort: "xxx" }));
+
+            const nav = screen.getByRole("navigation", { name: "並び順" });
+            expect(within(nav).getByRole("link", { name: "新着順" })).toHaveAttribute("aria-current", "page");
+            expect(within(nav).getByRole("link", { name: "新着順" })).toHaveAttribute("href", "/settings");
+            expect(within(nav).getByRole("link", { name: "人気順" })).toHaveAttribute("href", "/settings?sort=popular");
+        });
+    });
+
     describe("検索", () => {
         it("URL の検索条件を page と分けて listPaged の search に渡す", async () => {
             vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());

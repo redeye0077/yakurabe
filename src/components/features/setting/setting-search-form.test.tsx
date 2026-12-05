@@ -25,7 +25,7 @@ function optionsOf(label: string): [string, string][] {
 
 describe("SettingSearchForm", () => {
     it("5つの項目が、それぞれのラベル名で入力欄に関連付けられている", () => {
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         expect(screen.getByLabelText("名前")).toHaveAttribute("name", "q");
         expect(screen.getByLabelText("対象レベル")).toHaveAttribute("name", "level");
@@ -35,7 +35,7 @@ describe("SettingSearchForm", () => {
     });
 
     it("GET で /settings に送るフォームで、page の入力欄を持たない", () => {
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         const form = screen.getByRole("search");
         expect(form).toHaveAttribute("action", "/settings");
@@ -44,13 +44,13 @@ describe("SettingSearchForm", () => {
     });
 
     it("名前は50文字まで入力できる", () => {
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         expect(screen.getByLabelText("名前")).toHaveAttribute("maxLength", "50");
     });
 
     it("選択肢は先頭が「指定なし」(値は空)で、区切りの定数の順に表示名で並ぶ", () => {
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         expect(optionsOf("対象レベル")).toEqual([
             ["", "指定なし"],
@@ -85,6 +85,7 @@ describe("SettingSearchForm", () => {
         render(
             <SettingSearchForm
                 search={{ q: "テスト", level: "ADVANCED", price: "25000-", weight: "18-19", maker: "TRiNiDAD" }}
+                sort="latest"
                 makers={makers}
             />,
         );
@@ -97,7 +98,7 @@ describe("SettingSearchForm", () => {
     });
 
     it("条件が無ければ、すべての項目が空(指定なし)になる", () => {
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         expect(screen.getByLabelText("名前")).toHaveValue("");
         for (const label of ["対象レベル", "合計価格", "重量", "メーカー(バレルのみ)"]) {
@@ -107,7 +108,7 @@ describe("SettingSearchForm", () => {
 
     it("送信すると、入力のある項目だけを付けた URL に移動する(page は付けない)", async () => {
         const user = userEvent.setup();
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         await user.type(screen.getByLabelText("名前"), "ハード 20g");
         await user.selectOptions(screen.getByLabelText("合計価格"), "10000-15000");
@@ -120,7 +121,7 @@ describe("SettingSearchForm", () => {
 
     it("名前は前後の空白(全角を含む)を除いて URL に付け、途中の空白は残す", async () => {
         const user = userEvent.setup();
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         await user.type(screen.getByLabelText("名前"), "　 ハード 20g 　");
         await user.click(screen.getByRole("button", { name: "検索" }));
@@ -130,7 +131,7 @@ describe("SettingSearchForm", () => {
 
     it("すべて空(名前が空白だけを含む)で送信すると、条件の無い /settings に移動する", async () => {
         const user = userEvent.setup();
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         await user.type(screen.getByLabelText("名前"), "　 ");
         await user.click(screen.getByRole("button", { name: "検索" }));
@@ -141,12 +142,12 @@ describe("SettingSearchForm", () => {
     it("検索条件が変わると、入力欄を新しい条件の値に作り直す(条件をクリアで古い入力が残らない)", async () => {
         const user = userEvent.setup();
         const { rerender } = render(
-            <SettingSearchForm search={{ q: "テスト", level: "BEGINNER" }} makers={makers} />,
+            <SettingSearchForm search={{ q: "テスト", level: "BEGINNER" }} sort="latest" makers={makers} />,
         );
         await user.clear(screen.getByLabelText("名前"));
         await user.type(screen.getByLabelText("名前"), "送信していない入力");
 
-        rerender(<SettingSearchForm search={{}} makers={makers} />);
+        rerender(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         expect(screen.getByLabelText("名前")).toHaveValue("");
         expect(screen.getByLabelText("対象レベル")).toHaveValue("");
@@ -154,7 +155,7 @@ describe("SettingSearchForm", () => {
 
     it("条件なしで入力してから「条件をクリア」を押すと、入力欄が空(指定なし)に戻る", async () => {
         const user = userEvent.setup();
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
         await user.type(screen.getByLabelText("名前"), "入力途中");
         await user.selectOptions(screen.getByLabelText("重量"), "19-20");
 
@@ -165,8 +166,41 @@ describe("SettingSearchForm", () => {
     });
 
     it("「条件をクリア」を常に表示し、リンク先は条件の無い /settings にする", () => {
-        render(<SettingSearchForm search={{}} makers={makers} />);
+        render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
 
         expect(screen.getByRole("link", { name: "条件をクリア" })).toHaveAttribute("href", "/settings");
+    });
+
+    describe("並び順", () => {
+        it("新着順(既定)のときは sort の入力欄を持たない", () => {
+            render(<SettingSearchForm search={{}} sort="latest" makers={makers} />);
+
+            expect(screen.getByRole("search").querySelector('[name="sort"]')).toBeNull();
+        });
+
+        it("人気順のときは sort を引き継いで送信する", async () => {
+            const user = userEvent.setup();
+            render(<SettingSearchForm search={{}} sort="popular" makers={makers} />);
+
+            await user.selectOptions(screen.getByLabelText("対象レベル"), "BEGINNER");
+            await user.click(screen.getByRole("button", { name: "検索" }));
+
+            expect(pushMock).toHaveBeenCalledWith("/settings?sort=popular&level=BEGINNER");
+        });
+
+        it("人気順のときは、すべて空で送信しても sort だけは残す", async () => {
+            const user = userEvent.setup();
+            render(<SettingSearchForm search={{}} sort="popular" makers={makers} />);
+
+            await user.click(screen.getByRole("button", { name: "検索" }));
+
+            expect(pushMock).toHaveBeenCalledWith("/settings?sort=popular");
+        });
+
+        it("人気順のときの「条件をクリア」は、sort だけを残した URL にする", () => {
+            render(<SettingSearchForm search={{ q: "テスト" }} sort="popular" makers={makers} />);
+
+            expect(screen.getByRole("link", { name: "条件をクリア" })).toHaveAttribute("href", "/settings?sort=popular");
+        });
     });
 });
