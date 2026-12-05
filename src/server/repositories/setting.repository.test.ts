@@ -55,6 +55,7 @@ describe("SettingRepository.findLatest", () => {
             shaft: { select: { name: true, price: true } },
             flight: { select: { name: true, price: true } },
             tip: { select: { name: true, price: true } },
+            _count: { select: { favorites: true } },
         },
     };
 
@@ -91,7 +92,7 @@ describe("SettingRepository.findPaged", () => {
         mockedFindMany.mockResolvedValue([]);
         mockedCount.mockResolvedValue(0);
 
-        await SettingRepository.findPaged({}, { skip: 12, take: 12 });
+        await SettingRepository.findPaged({}, "latest", { skip: 12, take: 12 });
         await SettingRepository.countForList({});
 
         expect(mockedFindMany).toHaveBeenCalledWith({
@@ -110,9 +111,36 @@ describe("SettingRepository.findPaged", () => {
                 shaft: { select: { name: true, price: true } },
                 flight: { select: { name: true, price: true } },
                 tip: { select: { name: true, price: true } },
+                _count: { select: { favorites: true } },
             },
         });
         expect(mockedFindMany.mock.calls[0][0]?.where).toEqual(mockedCount.mock.calls[0][0]?.where);
+    });
+
+    // Prisma はモックのため、実際の並び(数が同じときに新着順になるか)は開発用データベースで確かめる。
+    // ここでは findMany に渡す orderBy までを確かめる
+    it("人気順はお気に入り数の多い順、同じ数なら新着順(同時刻はid順)の orderBy で取得する", async () => {
+        mockedFindMany.mockResolvedValue([]);
+
+        await SettingRepository.findPaged({}, "popular", { skip: 0, take: 12 });
+
+        expect(mockedFindMany.mock.calls[0][0]?.orderBy).toEqual([
+            { favorites: { _count: "desc" } },
+            { createdAt: "desc" },
+            { id: "desc" },
+        ]);
+    });
+
+    it("人気順でも、検索条件の where と skip / take は新着順と同じものを渡す", async () => {
+        mockedFindMany.mockResolvedValue([]);
+        const filter: SettingListFilter = { level: "BEGINNER", idsInPriceRange: ["setting-1"] };
+
+        await SettingRepository.findPaged(filter, "latest", { skip: 12, take: 12 });
+        await SettingRepository.findPaged(filter, "popular", { skip: 12, take: 12 });
+
+        const [latest, popular] = mockedFindMany.mock.calls.map(([args]) => args);
+        expect(popular?.where).toEqual(latest?.where);
+        expect(popular).toMatchObject({ skip: 12, take: 12 });
     });
 });
 
@@ -123,7 +151,7 @@ describe("一覧の絞り込み条件(countForList と findPaged の where)", ()
         mockedFindMany.mockResolvedValue([]);
 
         await SettingRepository.countForList(filter);
-        await SettingRepository.findPaged(filter, { skip: 0, take: 12 });
+        await SettingRepository.findPaged(filter, "latest", { skip: 0, take: 12 });
 
         return {
             count: mockedCount.mock.calls[0][0]?.where,
@@ -331,6 +359,7 @@ describe("SettingRepository.findByUserId", () => {
                 shaft: { select: { name: true, price: true } },
                 flight: { select: { name: true, price: true } },
                 tip: { select: { name: true, price: true } },
+                _count: { select: { favorites: true } },
             },
         });
     });

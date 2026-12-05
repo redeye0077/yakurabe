@@ -139,6 +139,7 @@ function createFoundSetting(overrides: Partial<FoundSetting> = {}): FoundSetting
         shaft: { name: "テストシャフト", price: 4180 },
         flight: { name: "テストフライト", price: 1080 },
         tip: { name: "テストチップ", price: 770 },
+        _count: { favorites: 0 },
         ...overrides,
     };
 }
@@ -172,10 +173,10 @@ describe("SettingService.listPaged", () => {
         mockedCountForList.mockResolvedValue(30);
         mockedFindPaged.mockResolvedValue([createFoundSetting()]);
 
-        const result = await SettingService.listPaged({ page: 2, pageSize: 12, search: {} });
+        const result = await SettingService.listPaged({ page: 2, pageSize: 12, sort: "latest", search: {} });
 
         expect(mockedCountForList).toHaveBeenCalledWith({});
-        expect(mockedFindPaged).toHaveBeenCalledWith({}, { skip: 12, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 12, take: 12 });
         expect(mockedCountForList.mock.invocationCallOrder[0]).toBeLessThan(
             mockedFindPaged.mock.invocationCallOrder[0],
         );
@@ -191,60 +192,60 @@ describe("SettingService.listPaged", () => {
     it("1ページ目は skip 0 で取得する", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        await SettingService.listPaged({ page: 1, pageSize: 12, search: {} });
+        await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search: {} });
 
-        expect(mockedFindPaged).toHaveBeenCalledWith({}, { skip: 0, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 0, take: 12 });
     });
 
     it("page が 1 未満なら 1 ページ目に補正する", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        const result = await SettingService.listPaged({ page: 0, pageSize: 12, search: {} });
+        const result = await SettingService.listPaged({ page: 0, pageSize: 12, sort: "latest", search: {} });
 
         expect(result.page).toBe(1);
-        expect(mockedFindPaged).toHaveBeenCalledWith({}, { skip: 0, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 0, take: 12 });
     });
 
     it("page が最後のページより大きければ最後のページに補正する", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        const result = await SettingService.listPaged({ page: 99, pageSize: 12, search: {} });
+        const result = await SettingService.listPaged({ page: 99, pageSize: 12, sort: "latest", search: {} });
 
         expect(result).toMatchObject({ page: 3, totalPages: 3 });
-        expect(mockedFindPaged).toHaveBeenCalledWith({}, { skip: 24, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 24, take: 12 });
     });
 
     it("非常に大きい page(Number.MAX_SAFE_INTEGER)も最後のページに補正する", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        const result = await SettingService.listPaged({ page: Number.MAX_SAFE_INTEGER, pageSize: 12, search: {} });
+        const result = await SettingService.listPaged({ page: Number.MAX_SAFE_INTEGER, pageSize: 12, sort: "latest", search: {} });
 
         expect(result.page).toBe(3);
-        expect(mockedFindPaged).toHaveBeenCalledWith({}, { skip: 24, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 24, take: 12 });
     });
 
     it("0件なら totalPages を 1 にし、page も 1 にする", async () => {
         mockedCountForList.mockResolvedValue(0);
 
-        const result = await SettingService.listPaged({ page: 5, pageSize: 12, search: {} });
+        const result = await SettingService.listPaged({ page: 5, pageSize: 12, sort: "latest", search: {} });
 
         expect(result).toEqual({ items: [], total: 0, page: 1, pageSize: 12, totalPages: 1 });
-        expect(mockedFindPaged).toHaveBeenCalledWith({}, { skip: 0, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 0, take: 12 });
     });
 
     it("ちょうど割り切れる件数なら、余分な空のページを作らない", async () => {
         mockedCountForList.mockResolvedValue(24);
 
-        const result = await SettingService.listPaged({ page: 3, pageSize: 12, search: {} });
+        const result = await SettingService.listPaged({ page: 3, pageSize: 12, sort: "latest", search: {} });
 
         expect(result).toMatchObject({ page: 2, totalPages: 2 });
-        expect(mockedFindPaged).toHaveBeenCalledWith({}, { skip: 12, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 12, take: 12 });
     });
 
     it("条件なしなら合計価格の id を取らず、filter に idsInPriceRange のキーを付けない", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        await SettingService.listPaged({ page: 1, pageSize: 12, search: {} });
+        await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search: {} });
 
         expect(mockedFindIdsByTotalPrice).not.toHaveBeenCalled();
         expect(mockedCountForList.mock.calls[0][0]).not.toHaveProperty("idsInPriceRange");
@@ -255,11 +256,11 @@ describe("SettingService.listPaged", () => {
         mockedCountForList.mockResolvedValue(30);
         const search = { q: "テスト", level: "BEGINNER", weight: "18-19", maker: "TRiNiDAD" } as const;
 
-        await SettingService.listPaged({ page: 1, pageSize: 12, search });
+        await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search });
 
         expect(mockedFindIdsByTotalPrice).not.toHaveBeenCalled();
         expect(mockedCountForList).toHaveBeenCalledWith(search);
-        expect(mockedFindPaged).toHaveBeenCalledWith(search, { skip: 0, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith(search, "latest", { skip: 0, take: 12 });
         expect(mockedCountForList.mock.calls[0][0]).not.toHaveProperty("idsInPriceRange");
     });
 
@@ -270,6 +271,7 @@ describe("SettingService.listPaged", () => {
         await SettingService.listPaged({
             page: 1,
             pageSize: 12,
+            sort: "latest",
             search: { price: "10000-15000", level: "ADVANCED" },
         });
 
@@ -277,7 +279,7 @@ describe("SettingService.listPaged", () => {
         expect(mockedFindIdsByTotalPrice).toHaveBeenCalledTimes(1);
         expect(mockedFindIdsByTotalPrice).toHaveBeenCalledWith("10000-15000");
         expect(mockedCountForList).toHaveBeenCalledWith(expectedFilter);
-        expect(mockedFindPaged).toHaveBeenCalledWith(expectedFilter, { skip: 0, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith(expectedFilter, "latest", { skip: 0, take: 12 });
         // price のキーは Repository に渡さない
         expect(mockedCountForList.mock.calls[0][0]).not.toHaveProperty("price");
         expect(mockedFindIdsByTotalPrice.mock.invocationCallOrder[0]).toBeLessThan(
@@ -289,20 +291,37 @@ describe("SettingService.listPaged", () => {
         mockedFindIdsByTotalPrice.mockResolvedValue([]);
         mockedCountForList.mockResolvedValue(0);
 
-        const result = await SettingService.listPaged({ page: 3, pageSize: 12, search: { price: "25000-" } });
+        const result = await SettingService.listPaged({ page: 3, pageSize: 12, sort: "latest", search: { price: "25000-" } });
 
         expect(mockedCountForList).toHaveBeenCalledWith({ idsInPriceRange: [] });
-        expect(mockedFindPaged).toHaveBeenCalledWith({ idsInPriceRange: [] }, { skip: 0, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith({ idsInPriceRange: [] }, "latest", { skip: 0, take: 12 });
         expect(result).toEqual({ items: [], total: 0, page: 1, pageSize: 12, totalPages: 1 });
     });
 
     it("絞り込んだ件数をもとに page を補正する(3件しか無いのに page=5 なら 1 ページ目)", async () => {
         mockedCountForList.mockResolvedValue(3);
 
-        const result = await SettingService.listPaged({ page: 5, pageSize: 12, search: { q: "テスト" } });
+        const result = await SettingService.listPaged({ page: 5, pageSize: 12, sort: "latest", search: { q: "テスト" } });
 
         expect(result).toMatchObject({ total: 3, page: 1, totalPages: 1 });
-        expect(mockedFindPaged).toHaveBeenCalledWith({ q: "テスト" }, { skip: 0, take: 12 });
+        expect(mockedFindPaged).toHaveBeenCalledWith({ q: "テスト" }, "latest", { skip: 0, take: 12 });
+    });
+
+    it("sort をそのまま findPaged に渡す(人気順)", async () => {
+        mockedCountForList.mockResolvedValue(30);
+
+        await SettingService.listPaged({ page: 2, pageSize: 12, sort: "popular", search: { level: "BEGINNER" } });
+
+        expect(mockedFindPaged).toHaveBeenCalledWith({ level: "BEGINNER" }, "popular", { skip: 12, take: 12 });
+    });
+
+    it("お気に入り数を favoriteCount として DTO に入れる", async () => {
+        mockedCountForList.mockResolvedValue(1);
+        mockedFindPaged.mockResolvedValue([createFoundSetting({ _count: { favorites: 5 } })]);
+
+        const result = await SettingService.listPaged({ page: 1, pageSize: 12, sort: "popular", search: {} });
+
+        expect(result.items[0].favoriteCount).toBe(5);
     });
 });
 
@@ -327,6 +346,7 @@ describe("SettingService.listLatest", () => {
                 totalPrice: 17600 + 4180 + 1080 + 770,
                 userName: "テストユーザー",
                 createdAt: "2026-10-01T00:00:00.000Z",
+                favoriteCount: 0,
             },
         ]);
     });
@@ -532,6 +552,7 @@ describe("SettingService.listByUser", () => {
             totalPrice: 17600 + 4180 + 1080 + 770,
             userName: "テストユーザー",
             createdAt: "2026-10-01T00:00:00.000Z",
+            favoriteCount: 0,
         });
         // シャフトがnullでも一覧と同じく合計価格からシャフト分を除く
         expect(result[1].shaftName).toBeNull();

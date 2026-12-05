@@ -24,14 +24,14 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   await connection();
 
   const params = await searchParams;
-  // page と検索条件を分ける。不正な値は parse で条件なし(undefined)になっている
-  const { page: requestedPage, ...search } = parseSettingListQuery(params);
+  // page・並び順と検索条件を分ける。不正な値は parse で既定値(sort は新着順、検索条件は undefined)になっている
+  const { page: requestedPage, sort, ...search } = parseSettingListQuery(params);
   const hasSearch = Object.values(search).some((value) => value !== undefined);
 
-  // 未ログインでも閲覧できる。新着順で1ページ12件。範囲外の page は Service が最後のページ(0件なら1)に補正する。
+  // 未ログインでも閲覧できる。sort の順(既定は新着順)で1ページ12件。範囲外の page は Service が最後のページ(0件なら1)に補正する。
   // 検索フォームのメーカーの選択肢は一覧と関係なく取れるため、並べて取得する
   const [{ items, total, page, pageSize, totalPages }, makers] = await Promise.all([
-    SettingService.listPaged({ page: requestedPage, pageSize: SETTINGS_PAGE_SIZE, search }),
+    SettingService.listPaged({ page: requestedPage, pageSize: SETTINGS_PAGE_SIZE, sort, search }),
     BarrelService.listMakers(),
   ]);
 

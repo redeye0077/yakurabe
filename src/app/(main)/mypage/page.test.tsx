@@ -43,6 +43,7 @@ function makeSetting(id: string, title: string): SettingListItemDto {
         totalPrice: 19950,
         userName: "テストユーザー",
         createdAt: "2026-10-28T00:00:00.000Z",
+        favoriteCount: 0,
     };
 }
 

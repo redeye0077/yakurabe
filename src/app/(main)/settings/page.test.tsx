@@ -43,6 +43,7 @@ function makeSetting(id: string, title: string): SettingListItemDto {
         totalPrice: 19950,
         userName: "テストユーザー",
         createdAt: "2026-10-01T00:00:00.000Z",
+        favoriteCount: 0,
     };
 }
 
@@ -99,17 +100,29 @@ describe("SettingsPage", () => {
 
         render(await renderPage());
 
-        expect(SettingService.listPaged).toHaveBeenCalledWith({ page: 1, pageSize: 12, search: {} });
+        expect(SettingService.listPaged).toHaveBeenCalledWith({ page: 1, pageSize: 12, sort: "latest", search: {} });
+    });
+
+    it("?sort=popular なら人気順で取得し、sort は search に含めない。不正な値は新着順にする", async () => {
+        vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
+
+        render(await renderPage({ sort: "popular", level: "BEGINNER" }));
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith(
+            expect.objectContaining({ sort: "popular", search: expect.not.objectContaining({ sort: expect.anything() }) }),
+        );
+
+        render(await renderPage({ sort: "xxx" }));
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "latest" }));
     });
 
     it("?page=2 なら 2 ページ目を取得する。不正な値は 1 ページ目として取得する", async () => {
         vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
 
         render(await renderPage({ page: "2" }));
-        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 12, search: {} });
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 12, sort: "latest", search: {} });
 
         render(await renderPage({ page: "abc" }));
-        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 1, pageSize: 12, search: {} });
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 1, pageSize: 12, sort: "latest", search: {} });
     });
 
     it("補正後のページをもとに「全N件中 X〜Y件」とページネーションを表示する", async () => {
@@ -193,6 +206,7 @@ describe("SettingsPage", () => {
             expect(SettingService.listPaged).toHaveBeenCalledWith({
                 page: 2,
                 pageSize: 12,
+                sort: "latest",
                 search: { q: "安定", level: "BEGINNER", price: "15000-20000", weight: "18-19", maker: "TARGET" },
             });
         });
@@ -205,6 +219,7 @@ describe("SettingsPage", () => {
             expect(SettingService.listPaged).toHaveBeenCalledWith({
                 page: 1,
                 pageSize: 12,
+                sort: "latest",
                 search: { q: undefined, level: undefined, price: undefined, weight: undefined, maker: undefined },
             });
         });

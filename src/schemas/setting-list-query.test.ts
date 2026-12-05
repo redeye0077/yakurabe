@@ -11,39 +11,40 @@ describe("parseSettingListQuery の page", () => {
         ["指数表記", "1e3"],
         ["前後の空白", " 2 "],
     ])("%s(%j)は 1 にする", (_, value) => {
-        expect(parseSettingListQuery({ page: value })).toEqual({ page: 1 });
+        expect(parseSettingListQuery({ page: value })).toEqual({ page: 1, sort: "latest" });
     });
 
     it("配列(?page=2&page=3)は 1 にする", () => {
-        expect(parseSettingListQuery({ page: ["2", "3"] })).toEqual({ page: 1 });
+        expect(parseSettingListQuery({ page: ["2", "3"] })).toEqual({ page: 1, sort: "latest" });
     });
 
     it("未指定(undefined)は 1 にする", () => {
-        expect(parseSettingListQuery({})).toEqual({ page: 1 });
-        expect(parseSettingListQuery({ page: undefined })).toEqual({ page: 1 });
+        expect(parseSettingListQuery({})).toEqual({ page: 1, sort: "latest" });
+        expect(parseSettingListQuery({ page: undefined })).toEqual({ page: 1, sort: "latest" });
     });
 
     it('"2" は 2 にする', () => {
-        expect(parseSettingListQuery({ page: "2" })).toEqual({ page: 2 });
+        expect(parseSettingListQuery({ page: "2" })).toEqual({ page: 2, sort: "latest" });
     });
 
     it("先頭の 0 は許して 10 進数として読む(\"01\" は 1、\"02\" は 2)", () => {
-        expect(parseSettingListQuery({ page: "01" })).toEqual({ page: 1 });
-        expect(parseSettingListQuery({ page: "02" })).toEqual({ page: 2 });
+        expect(parseSettingListQuery({ page: "01" })).toEqual({ page: 1, sort: "latest" });
+        expect(parseSettingListQuery({ page: "02" })).toEqual({ page: 2, sort: "latest" });
     });
 
     it("非常に大きい数字もパースは通す(最後のページへの補正は Service で行う)", () => {
-        expect(parseSettingListQuery({ page: "999999" })).toEqual({ page: 999999 });
+        expect(parseSettingListQuery({ page: "999999" })).toEqual({ page: 999999, sort: "latest" });
     });
 
     it("安全な整数を超える桁数は Number.MAX_SAFE_INTEGER に丸める", () => {
         expect(parseSettingListQuery({ page: "99999999999999999999" })).toEqual({
             page: Number.MAX_SAFE_INTEGER,
+            sort: "latest",
         });
     });
 
     it("page 以外のクエリは検索条件に含めない", () => {
-        expect(parseSettingListQuery({ page: "3", other: "x" })).toEqual({ page: 3 });
+        expect(parseSettingListQuery({ page: "3", other: "x" })).toEqual({ page: 3, sort: "latest" });
     });
 });
 
@@ -201,9 +202,29 @@ describe("parseSettingListQuery の maker", () => {
     });
 });
 
+describe("parseSettingListQuery の sort", () => {
+    it.each(["latest", "popular"] as const)("%s はそのまま返す", (value) => {
+        expect(parseSettingListQuery({ sort: value }).sort).toBe(value);
+    });
+
+    it.each(["", "newest", "POPULAR", " popular"])("決められた値以外(%j)は新着順にする", (value) => {
+        expect(parseSettingListQuery({ sort: value }).sort).toBe("latest");
+    });
+
+    it("配列(?sort=popular&sort=latest)は新着順にする", () => {
+        expect(parseSettingListQuery({ sort: ["popular", "latest"] }).sort).toBe("latest");
+    });
+
+    it("未指定(キーなし・undefined)は新着順にする", () => {
+        expect(parseSettingListQuery({}).sort).toBe("latest");
+        expect(parseSettingListQuery({ sort: undefined }).sort).toBe("latest");
+    });
+});
+
 describe("parseSettingListQuery の組み合わせ", () => {
     const params = {
         page: "2",
+        sort: "popular",
         q: "ストレート",
         level: "BEGINNER",
         price: "10000-15000",
@@ -212,12 +233,13 @@ describe("parseSettingListQuery の組み合わせ", () => {
     };
     const parsed = { ...params, page: 2 };
 
-    it("6つの条件をまとめて返す", () => {
+    it("page・sort と5つの検索条件をまとめて返す", () => {
         expect(parseSettingListQuery(params)).toEqual(parsed);
     });
 
     it.each([
         ["page", "abc", 1],
+        ["sort", "newest", "latest"],
         ["q", "", undefined],
         ["level", "EXPERT", undefined],
         ["price", "10000-20000", undefined],

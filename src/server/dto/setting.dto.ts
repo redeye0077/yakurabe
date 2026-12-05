@@ -15,6 +15,7 @@ export type SettingListItemDto = {
   totalPrice: number; // 円。保存せず取得時に計算する
   userName: string;
   createdAt: string; // ISO文字列
+  favoriteCount: number; // お気に入り数(保存せず取得時に数える)
 };
 
 // /settings の1ページ分。page は Service で 1〜totalPages に補正した値。0件のとき totalPages は 1
