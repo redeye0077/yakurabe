@@ -1,7 +1,9 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { SettingController } from "@/server/controllers/setting.controller";
+import { FavoriteController, type SetFavoriteResult } from "@/server/controllers/favorite.controller";
 import type { SettingImageUploadResult } from "@/types/setting-form";
 
 /**
@@ -19,4 +21,29 @@ export async function createSettingImageUploadAction(input: {
   }
 
   return SettingController.createImageUpload(userId, input);
+}
+
+export type SetFavoriteActionResult = SetFavoriteResult | { status: "unauthenticated" };
+
+/**
+ * 一覧のハートから呼ばれる、お気に入りの登録・解除の Server Action。favorited は押したあとの状態。
+ * 未ログイン(セッション切れ)なら Controller を呼ばず unauthenticated を返す(画面がログインを促すダイアログを開く)。
+ * 成功時は一覧を読み直さない(人気順で押した直後にカードの並びが入れ替わらないよう、表示は返した状態で確定する)。
+ * not_found のときだけ、削除されたセッティングのカードを消すため一覧を読み直す
+ */
+export async function setFavoriteAction(input: {
+  settingId: string;
+  favorited: boolean;
+}): Promise<SetFavoriteActionResult> {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) {
+    return { status: "unauthenticated" };
+  }
+
+  const result = await FavoriteController.set(userId, input);
+  if (result.status === "not_found") {
+    revalidatePath("/settings");
+  }
+  return result;
 }
