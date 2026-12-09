@@ -3,14 +3,19 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import SettingsPage from "@/app/(main)/settings/page";
+import { auth } from "@/lib/auth";
 import { SettingService } from "@/server/services/setting.service";
 import { BarrelService } from "@/server/services/barrel.service";
-import type { SettingListItemDto, SettingListPageDto } from "@/server/dto/setting.dto";
+import type { SettingListPageDto, SettingListPageItemDto } from "@/server/dto/setting.dto";
 import type { SearchParams } from "@/schemas/setting-list-query";
 import { useSettingCompareStore } from "@/stores/setting-compare-store";
 
 vi.mock("next/server", () => ({
     connection: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("@/lib/auth", () => ({
+    auth: vi.fn(),
 }));
 
 vi.mock("@/server/services/setting.service", () => ({
@@ -29,7 +34,7 @@ vi.mock("next/navigation", () => ({
 const SAMPLE_IMAGE_NOTE =
     "【サンプル】の投稿の画像はAIで生成したイメージで、実際の商品とは色や形が異なります。";
 
-function makeSetting(id: string, title: string): SettingListItemDto {
+function makeSetting(id: string, title: string): SettingListPageItemDto {
     return {
         id,
         title,
@@ -44,6 +49,8 @@ function makeSetting(id: string, title: string): SettingListItemDto {
         userName: "テストユーザー",
         createdAt: "2026-10-01T00:00:00.000Z",
         favoriteCount: 0,
+        favorited: false,
+        isOwn: false,
     };
 }
 
@@ -67,6 +74,8 @@ beforeEach(() => {
     // 比較の選択はモジュールに1つの store に残るため、テストごとに初期状態に戻す
     useSettingCompareStore.setState(useSettingCompareStore.getInitialState(), true);
     vi.mocked(BarrelService.listMakers).mockResolvedValue([]);
+    // 既定は未ログイン。ログイン中のテストだけ上書きする
+    vi.mocked(auth).mockResolvedValue(null as never);
 });
 
 describe("SettingsPage", () => {
@@ -100,7 +109,16 @@ describe("SettingsPage", () => {
 
         render(await renderPage());
 
-        expect(SettingService.listPaged).toHaveBeenCalledWith({ page: 1, pageSize: 12, sort: "latest", search: {} });
+        expect(SettingService.listPaged).toHaveBeenCalledWith({ page: 1, pageSize: 12, sort: "latest", search: {}, viewerId: null });
+    });
+
+    it("ログイン中ならユーザーの id を viewerId として listPaged に渡す", async () => {
+        vi.mocked(auth).mockResolvedValue({ user: { id: "viewer-1" } } as never);
+        vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
+
+        render(await renderPage());
+
+        expect(SettingService.listPaged).toHaveBeenCalledWith(expect.objectContaining({ viewerId: "viewer-1" }));
     });
 
     it("?sort=popular なら人気順で取得し、sort は search に含めない。不正な値は新着順にする", async () => {
@@ -119,10 +137,10 @@ describe("SettingsPage", () => {
         vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
 
         render(await renderPage({ page: "2" }));
-        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 12, sort: "latest", search: {} });
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 2, pageSize: 12, sort: "latest", search: {}, viewerId: null });
 
         render(await renderPage({ page: "abc" }));
-        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 1, pageSize: 12, sort: "latest", search: {} });
+        expect(SettingService.listPaged).toHaveBeenLastCalledWith({ page: 1, pageSize: 12, sort: "latest", search: {}, viewerId: null });
     });
 
     it("補正後のページをもとに「全N件中 X〜Y件」とページネーションを表示する", async () => {
@@ -252,6 +270,7 @@ describe("SettingsPage", () => {
                 pageSize: 12,
                 sort: "latest",
                 search: { q: "安定", level: "BEGINNER", price: "15000-20000", weight: "18-19", maker: "TARGET" },
+                viewerId: null,
             });
         });
 
@@ -265,6 +284,7 @@ describe("SettingsPage", () => {
                 pageSize: 12,
                 sort: "latest",
                 search: { q: undefined, level: undefined, price: undefined, weight: undefined, maker: undefined },
+                viewerId: null,
             });
         });
 

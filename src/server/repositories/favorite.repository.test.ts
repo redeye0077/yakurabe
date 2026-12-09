@@ -10,6 +10,7 @@ vi.mock("@/lib/prisma", () => ({
             deleteMany: vi.fn(),
             count: vi.fn(),
             findUnique: vi.fn(),
+            findMany: vi.fn(),
         },
     },
 }));
@@ -18,6 +19,7 @@ const mockedCreate = vi.mocked(prisma.favorite.create);
 const mockedDeleteMany = vi.mocked(prisma.favorite.deleteMany);
 const mockedCount = vi.mocked(prisma.favorite.count);
 const mockedFindUnique = vi.mocked(prisma.favorite.findUnique);
+const mockedFindMany = vi.mocked(prisma.favorite.findMany);
 
 function createKnownRequestError(code: string) {
     return new Prisma.PrismaClientKnownRequestError("test error", { code, clientVersion: "test" });
@@ -104,5 +106,27 @@ describe("FavoriteRepository.exists", () => {
         mockedFindUnique.mockResolvedValue(null);
 
         await expect(FavoriteRepository.exists("user-1", "setting-1")).resolves.toBe(false);
+    });
+});
+
+describe("FavoriteRepository.findFavoritedSettingIds", () => {
+    it("ユーザーと複数のセッティングを指定して1回で取得し、登録済みのセッティングの id を返す", async () => {
+        mockedFindMany.mockResolvedValue([{ settingId: "setting-2" }] as never);
+
+        await expect(
+            FavoriteRepository.findFavoritedSettingIds("user-1", ["setting-1", "setting-2"]),
+        ).resolves.toEqual(["setting-2"]);
+
+        expect(mockedFindMany).toHaveBeenCalledTimes(1);
+        expect(mockedFindMany).toHaveBeenCalledWith({
+            where: { userId: "user-1", settingId: { in: ["setting-1", "setting-2"] } },
+            select: { settingId: true },
+        });
+    });
+
+    it("セッティングが空なら問い合わせずに空配列を返す", async () => {
+        await expect(FavoriteRepository.findFavoritedSettingIds("user-1", [])).resolves.toEqual([]);
+
+        expect(mockedFindMany).not.toHaveBeenCalled();
     });
 });

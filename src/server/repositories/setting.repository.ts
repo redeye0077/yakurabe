@@ -38,6 +38,7 @@ const settingListItemSelect = {
   level: true,
   imageKey: true,
   createdAt: true,
+  userId: true, // 一覧のハートで自分の投稿か(isOwn)を判定する。DTO には含めない
   user: { select: { username: true } },
   barrel: { select: { name: true, weight: true, price: true } },
   shaft: { select: { name: true, price: true } },

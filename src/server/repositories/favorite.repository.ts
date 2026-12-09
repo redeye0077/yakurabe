@@ -52,4 +52,17 @@ export const FavoriteRepository = {
     });
     return favorite !== null;
   },
+
+  // 指定したセッティングのうち、ユーザーがお気に入りに登録しているものの id を返す(順不同)。
+  // 一覧の1ページ分をまとめて1クエリで調べる。settingIds が空なら問い合わせずに空配列を返す
+  async findFavoritedSettingIds(userId: string, settingIds: readonly string[]): Promise<string[]> {
+    if (settingIds.length === 0) {
+      return [];
+    }
+    const favorites = await prisma.favorite.findMany({
+      where: { userId, settingId: { in: [...settingIds] } },
+      select: { settingId: true },
+    });
+    return favorites.map((favorite) => favorite.settingId);
+  },
 };

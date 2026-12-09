@@ -11,6 +11,7 @@ import { BarrelRepository } from "@/server/repositories/barrel.repository";
 import { ShaftRepository } from "@/server/repositories/shaft.repository";
 import { FlightRepository } from "@/server/repositories/flight.repository";
 import { TipRepository } from "@/server/repositories/tip.repository";
+import { FavoriteRepository } from "@/server/repositories/favorite.repository";
 import {
     SettingImageError,
     SettingNotFoundError,
@@ -53,6 +54,9 @@ vi.mock("@/server/repositories/shaft.repository", () => ({
 vi.mock("@/server/repositories/flight.repository", () => ({
     FlightRepository: { findById: vi.fn() },
 }));
+vi.mock("@/server/repositories/favorite.repository", () => ({
+    FavoriteRepository: { findFavoritedSettingIds: vi.fn() },
+}));
 vi.mock("@/server/repositories/tip.repository", () => ({
     TipRepository: { findById: vi.fn() },
 }));
@@ -73,6 +77,7 @@ const mockedFindBarrel = vi.mocked(BarrelRepository.findById);
 const mockedFindShaft = vi.mocked(ShaftRepository.findById);
 const mockedFindFlight = vi.mocked(FlightRepository.findById);
 const mockedFindTip = vi.mocked(TipRepository.findById);
+const mockedFindFavoritedSettingIds = vi.mocked(FavoriteRepository.findFavoritedSettingIds);
 const mockedGetObjectStorage = vi.mocked(getObjectStorage);
 const mockedExistsByImageKey = vi.mocked(SettingRepository.existsByImageKey);
 
@@ -134,6 +139,7 @@ function createFoundSetting(overrides: Partial<FoundSetting> = {}): FoundSetting
         level: null,
         imageKey: IMAGE_KEY,
         createdAt: new Date("2026-10-01T00:00:00.000Z"),
+        userId: "user-1",
         user: { username: "テストユーザー" },
         barrel: { name: "テストバレル", weight: 18, price: 17600 },
         shaft: { name: "テストシャフト", price: 4180 },
@@ -173,7 +179,7 @@ describe("SettingService.listPaged", () => {
         mockedCountForList.mockResolvedValue(30);
         mockedFindPaged.mockResolvedValue([createFoundSetting()]);
 
-        const result = await SettingService.listPaged({ page: 2, pageSize: 12, sort: "latest", search: {} });
+        const result = await SettingService.listPaged({ page: 2, pageSize: 12, sort: "latest", search: {}, viewerId: null });
 
         expect(mockedCountForList).toHaveBeenCalledWith({});
         expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 12, take: 12 });
@@ -192,7 +198,7 @@ describe("SettingService.listPaged", () => {
     it("1ページ目は skip 0 で取得する", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search: {} });
+        await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search: {}, viewerId: null });
 
         expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 0, take: 12 });
     });
@@ -200,7 +206,7 @@ describe("SettingService.listPaged", () => {
     it("page が 1 未満なら 1 ページ目に補正する", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        const result = await SettingService.listPaged({ page: 0, pageSize: 12, sort: "latest", search: {} });
+        const result = await SettingService.listPaged({ page: 0, pageSize: 12, sort: "latest", search: {}, viewerId: null });
 
         expect(result.page).toBe(1);
         expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 0, take: 12 });
@@ -209,7 +215,7 @@ describe("SettingService.listPaged", () => {
     it("page が最後のページより大きければ最後のページに補正する", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        const result = await SettingService.listPaged({ page: 99, pageSize: 12, sort: "latest", search: {} });
+        const result = await SettingService.listPaged({ page: 99, pageSize: 12, sort: "latest", search: {}, viewerId: null });
 
         expect(result).toMatchObject({ page: 3, totalPages: 3 });
         expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 24, take: 12 });
@@ -218,7 +224,7 @@ describe("SettingService.listPaged", () => {
     it("非常に大きい page(Number.MAX_SAFE_INTEGER)も最後のページに補正する", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        const result = await SettingService.listPaged({ page: Number.MAX_SAFE_INTEGER, pageSize: 12, sort: "latest", search: {} });
+        const result = await SettingService.listPaged({ page: Number.MAX_SAFE_INTEGER, pageSize: 12, sort: "latest", search: {}, viewerId: null });
 
         expect(result.page).toBe(3);
         expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 24, take: 12 });
@@ -227,7 +233,7 @@ describe("SettingService.listPaged", () => {
     it("0件なら totalPages を 1 にし、page も 1 にする", async () => {
         mockedCountForList.mockResolvedValue(0);
 
-        const result = await SettingService.listPaged({ page: 5, pageSize: 12, sort: "latest", search: {} });
+        const result = await SettingService.listPaged({ page: 5, pageSize: 12, sort: "latest", search: {}, viewerId: null });
 
         expect(result).toEqual({ items: [], total: 0, page: 1, pageSize: 12, totalPages: 1 });
         expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 0, take: 12 });
@@ -236,7 +242,7 @@ describe("SettingService.listPaged", () => {
     it("ちょうど割り切れる件数なら、余分な空のページを作らない", async () => {
         mockedCountForList.mockResolvedValue(24);
 
-        const result = await SettingService.listPaged({ page: 3, pageSize: 12, sort: "latest", search: {} });
+        const result = await SettingService.listPaged({ page: 3, pageSize: 12, sort: "latest", search: {}, viewerId: null });
 
         expect(result).toMatchObject({ page: 2, totalPages: 2 });
         expect(mockedFindPaged).toHaveBeenCalledWith({}, "latest", { skip: 12, take: 12 });
@@ -245,7 +251,7 @@ describe("SettingService.listPaged", () => {
     it("条件なしなら合計価格の id を取らず、filter に idsInPriceRange のキーを付けない", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search: {} });
+        await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search: {}, viewerId: null });
 
         expect(mockedFindIdsByTotalPrice).not.toHaveBeenCalled();
         expect(mockedCountForList.mock.calls[0][0]).not.toHaveProperty("idsInPriceRange");
@@ -256,7 +262,7 @@ describe("SettingService.listPaged", () => {
         mockedCountForList.mockResolvedValue(30);
         const search = { q: "テスト", level: "BEGINNER", weight: "18-19", maker: "TRiNiDAD" } as const;
 
-        await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search });
+        await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search, viewerId: null });
 
         expect(mockedFindIdsByTotalPrice).not.toHaveBeenCalled();
         expect(mockedCountForList).toHaveBeenCalledWith(search);
@@ -273,6 +279,7 @@ describe("SettingService.listPaged", () => {
             pageSize: 12,
             sort: "latest",
             search: { price: "10000-15000", level: "ADVANCED" },
+            viewerId: null,
         });
 
         const expectedFilter = { level: "ADVANCED", idsInPriceRange: ["setting-1", "setting-2"] };
@@ -291,7 +298,7 @@ describe("SettingService.listPaged", () => {
         mockedFindIdsByTotalPrice.mockResolvedValue([]);
         mockedCountForList.mockResolvedValue(0);
 
-        const result = await SettingService.listPaged({ page: 3, pageSize: 12, sort: "latest", search: { price: "25000-" } });
+        const result = await SettingService.listPaged({ page: 3, pageSize: 12, sort: "latest", search: { price: "25000-" }, viewerId: null });
 
         expect(mockedCountForList).toHaveBeenCalledWith({ idsInPriceRange: [] });
         expect(mockedFindPaged).toHaveBeenCalledWith({ idsInPriceRange: [] }, "latest", { skip: 0, take: 12 });
@@ -301,7 +308,7 @@ describe("SettingService.listPaged", () => {
     it("絞り込んだ件数をもとに page を補正する(3件しか無いのに page=5 なら 1 ページ目)", async () => {
         mockedCountForList.mockResolvedValue(3);
 
-        const result = await SettingService.listPaged({ page: 5, pageSize: 12, sort: "latest", search: { q: "テスト" } });
+        const result = await SettingService.listPaged({ page: 5, pageSize: 12, sort: "latest", search: { q: "テスト" }, viewerId: null });
 
         expect(result).toMatchObject({ total: 3, page: 1, totalPages: 1 });
         expect(mockedFindPaged).toHaveBeenCalledWith({ q: "テスト" }, "latest", { skip: 0, take: 12 });
@@ -310,7 +317,7 @@ describe("SettingService.listPaged", () => {
     it("sort をそのまま findPaged に渡す(人気順)", async () => {
         mockedCountForList.mockResolvedValue(30);
 
-        await SettingService.listPaged({ page: 2, pageSize: 12, sort: "popular", search: { level: "BEGINNER" } });
+        await SettingService.listPaged({ page: 2, pageSize: 12, sort: "popular", search: { level: "BEGINNER" }, viewerId: null });
 
         expect(mockedFindPaged).toHaveBeenCalledWith({ level: "BEGINNER" }, "popular", { skip: 12, take: 12 });
     });
@@ -319,9 +326,49 @@ describe("SettingService.listPaged", () => {
         mockedCountForList.mockResolvedValue(1);
         mockedFindPaged.mockResolvedValue([createFoundSetting({ _count: { favorites: 5 } })]);
 
-        const result = await SettingService.listPaged({ page: 1, pageSize: 12, sort: "popular", search: {} });
+        const result = await SettingService.listPaged({ page: 1, pageSize: 12, sort: "popular", search: {}, viewerId: null });
 
         expect(result.items[0].favoriteCount).toBe(5);
+    });
+
+    it("未ログイン(viewerId が null)ならお気に入りを問い合わせず、favorited と isOwn を false にする", async () => {
+        mockedCountForList.mockResolvedValue(1);
+        mockedFindPaged.mockResolvedValue([createFoundSetting()]);
+
+        const result = await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search: {}, viewerId: null });
+
+        expect(mockedFindFavoritedSettingIds).not.toHaveBeenCalled();
+        expect(result.items[0]).toMatchObject({ favorited: false, isOwn: false });
+    });
+
+    it("ログイン中ならそのページの id をまとめて1回で調べ、登録済みのカードだけ favorited を true にする", async () => {
+        mockedCountForList.mockResolvedValue(3);
+        mockedFindPaged.mockResolvedValue([
+            createFoundSetting({ id: "setting-1", userId: "user-2" }),
+            createFoundSetting({ id: "setting-2", userId: "user-3" }),
+            createFoundSetting({ id: "setting-3", userId: "user-3" }),
+        ]);
+        mockedFindFavoritedSettingIds.mockResolvedValue(["setting-3", "setting-1"]);
+
+        const result = await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search: {}, viewerId: "viewer-1" });
+
+        expect(mockedFindFavoritedSettingIds).toHaveBeenCalledTimes(1);
+        expect(mockedFindFavoritedSettingIds).toHaveBeenCalledWith("viewer-1", ["setting-1", "setting-2", "setting-3"]);
+        expect(result.items.map((item) => item.favorited)).toEqual([true, false, true]);
+    });
+
+    it("閲覧しているユーザーの投稿だけ isOwn を true にし、投稿者の id は DTO に含めない", async () => {
+        mockedCountForList.mockResolvedValue(2);
+        mockedFindPaged.mockResolvedValue([
+            createFoundSetting({ id: "setting-1", userId: "viewer-1" }),
+            createFoundSetting({ id: "setting-2", userId: "user-2" }),
+        ]);
+        mockedFindFavoritedSettingIds.mockResolvedValue([]);
+
+        const result = await SettingService.listPaged({ page: 1, pageSize: 12, sort: "latest", search: {}, viewerId: "viewer-1" });
+
+        expect(result.items.map((item) => item.isOwn)).toEqual([true, false]);
+        expect(result.items[0]).not.toHaveProperty("userId");
     });
 });
 

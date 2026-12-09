@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { auth } from "@/lib/auth";
 import { SettingService } from "@/server/services/setting.service";
 import { BarrelService } from "@/server/services/barrel.service";
 import { SettingGrid } from "@/components/features/setting/setting-grid";
@@ -31,10 +32,14 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const { page: requestedPage, sort, ...search } = parseSettingListQuery(params);
   const hasSearch = Object.values(search).some((value) => value !== undefined);
 
-  // 未ログインでも閲覧できる。sort の順(既定は新着順)で1ページ12件。範囲外の page は Service が最後のページ(0件なら1)に補正する。
+  // 未ログインでも閲覧できる。ログイン中なら、カードごとのお気に入りの状態(登録済みか・自分の投稿か)も一緒に受け取る
+  const session = await auth();
+  const viewerId = session?.user?.id ?? null;
+
+  // sort の順(既定は新着順)で1ページ12件。範囲外の page は Service が最後のページ(0件なら1)に補正する。
   // 検索フォームのメーカーの選択肢は一覧と関係なく取れるため、並べて取得する
   const [{ items, total, page, pageSize, totalPages }, makers] = await Promise.all([
-    SettingService.listPaged({ page: requestedPage, pageSize: SETTINGS_PAGE_SIZE, sort, search }),
+    SettingService.listPaged({ page: requestedPage, pageSize: SETTINGS_PAGE_SIZE, sort, search, viewerId }),
     BarrelService.listMakers(),
   ]);
 
