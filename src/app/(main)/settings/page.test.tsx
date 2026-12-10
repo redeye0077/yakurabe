@@ -26,6 +26,11 @@ vi.mock("@/server/services/barrel.service", () => ({
     BarrelService: { listMakers: vi.fn() },
 }));
 
+// カードのお気に入りのボタンが Server Action を import する
+vi.mock("@/app/(main)/settings/actions", () => ({
+    setFavoriteAction: vi.fn(),
+}));
+
 // 検索フォームが useRouter を使う
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: vi.fn() }),
@@ -338,6 +343,52 @@ describe("SettingsPage", () => {
 
             expect(screen.getByText("まだセッティングが投稿されていません")).toBeInTheDocument();
             expect(screen.queryByText("条件に合うセッティングが見つかりませんでした")).not.toBeInTheDocument();
+        });
+    });
+
+    describe("お気に入り", () => {
+        function getCard(title: string): HTMLElement {
+            const card = screen.getByRole("heading", { level: 2, name: title }).closest("article");
+            if (!card) throw new Error(`${title} のカードが見つかりません`);
+            return card;
+        }
+
+        it("各カードに、Service から受け取った件数・登録済みか・自分の投稿かでハートを出す", async () => {
+            vi.mocked(auth).mockResolvedValue({ user: { id: "user-1" } } as never);
+            vi.mocked(SettingService.listPaged).mockResolvedValue(
+                makePage({
+                    items: [
+                        { ...makeSetting("setting-1", "セッティング1"), favoriteCount: 2 },
+                        { ...makeSetting("setting-2", "セッティング2"), favoriteCount: 5, favorited: true },
+                        { ...makeSetting("setting-3", "セッティング3"), favoriteCount: 1, isOwn: true },
+                    ],
+                    total: 3,
+                }),
+            );
+
+            render(await renderPage());
+
+            expect(
+                within(getCard("セッティング1")).getByRole("button", { name: "お気に入りに追加(お気に入り 2件)" }),
+            ).toBeEnabled();
+            expect(
+                within(getCard("セッティング2")).getByRole("button", { name: "お気に入りから外す(お気に入り 5件)" }),
+            ).toHaveAttribute("aria-pressed", "true");
+            expect(
+                within(getCard("セッティング3")).getByRole("button", {
+                    name: "自分の投稿はお気に入りできません(お気に入り 1件)",
+                }),
+            ).toBeDisabled();
+        });
+
+        it("未ログインでもハートを押せる状態で出す", async () => {
+            vi.mocked(SettingService.listPaged).mockResolvedValue(makePage());
+
+            render(await renderPage());
+
+            expect(
+                within(getCard("セッティング1")).getByRole("button", { name: "お気に入りに追加(お気に入り 0件)" }),
+            ).toBeEnabled();
         });
     });
 

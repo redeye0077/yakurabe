@@ -6,6 +6,7 @@ import { SettingGrid } from "@/components/features/setting/setting-grid";
 import { SampleImageNote } from "@/components/features/setting/sample-image-note";
 import { SettingSearchForm } from "@/components/features/setting/setting-search-form";
 import { SettingSortNav } from "@/components/features/setting/setting-sort-nav";
+import { FavoriteButton } from "@/components/features/setting/favorite-button";
 import { CompareToggleButton } from "@/components/features/compare/compare-toggle-button";
 import { CompareBar } from "@/components/features/compare/compare-bar";
 import { PaginationNav, type PaginationNavItem } from "@/components/common/pagination-nav";
@@ -87,7 +88,16 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           headingLevel={2}
           // 条件なしの0件は既定の文言(まだ投稿が無い)のままにする
           emptyMessage={hasSearch ? "条件に合うセッティングが見つかりませんでした" : undefined}
-          renderActions={(setting) => <CompareToggleButton settingId={setting.id} title={setting.title} />}
+          renderActions={(setting) => (
+            <>
+              <FavoriteButton
+                settingId={setting.id}
+                initialStatus={{ count: setting.favoriteCount, favorited: setting.favorited, isOwn: setting.isOwn }}
+                isLoggedIn={viewerId !== null}
+              />
+              <CompareToggleButton settingId={setting.id} title={setting.title} />
+            </>
+          )}
         />
       </div>
       {totalPages > 1 && (
