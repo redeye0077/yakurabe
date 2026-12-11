@@ -33,3 +33,8 @@ export function resolveCallbackUrl(callbackUrl: string | null, origin: string): 
 
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+/** ログイン後に returnTo(パスとクエリ)へ戻るログインページの URL を作る */
+export function buildLoginHref(returnTo: string): string {
+  return `/login?callbackUrl=${encodeURIComponent(returnTo)}`;
+}

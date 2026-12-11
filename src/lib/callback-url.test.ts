@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveCallbackUrl } from "@/lib/callback-url";
+import { buildLoginHref, resolveCallbackUrl } from "@/lib/callback-url";
 
 const origin = "http://localhost:3000";
 
@@ -47,5 +47,16 @@ describe("resolveCallbackUrl", () => {
 
     it("ログイン画面自身は / を返す", () => {
         expect(resolveCallbackUrl("http://localhost:3000/login?callbackUrl=%2Fmypage", origin)).toBe("/");
+    });
+});
+
+describe("buildLoginHref", () => {
+    it("クエリを含むパスを、ログイン後にそのまま戻せる callbackUrl にする", () => {
+        const returnTo = "/settings?q=a%26b&sort=popular&page=2";
+        const href = buildLoginHref(returnTo);
+
+        const callbackUrl = new URL(href, origin).searchParams.get("callbackUrl");
+        expect(href.startsWith("/login?callbackUrl=")).toBe(true);
+        expect(resolveCallbackUrl(callbackUrl, origin)).toBe(returnTo);
     });
 });

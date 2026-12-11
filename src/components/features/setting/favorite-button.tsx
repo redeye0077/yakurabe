@@ -3,6 +3,7 @@
 import { useOptimistic, useState, useTransition } from "react";
 import { Heart } from "lucide-react";
 import { setFavoriteAction, type SetFavoriteActionResult } from "@/app/(main)/settings/actions";
+import { LoginRequiredDialog } from "@/components/features/user/login-required-dialog";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { FavoriteStatusDto } from "@/server/dto/favorite.dto";
@@ -22,7 +23,7 @@ function isSameStatus(a: FavoriteStatusDto, b: FavoriteStatusDto) {
 
 /**
  * 一覧のカードに置くお気に入り(ハート)のボタン。押すとすぐに見た目を切り替え(useOptimistic)、Action の結果で確定する。
- * 失敗したときは押す前の状態に戻る。自分の投稿は押せない。
+ * 失敗したときは押す前の状態に戻る。自分の投稿は押せない。未ログインで押したときは、ログインを案内する Dialog を開く。
  * Action が throw したとき(想定外のエラーやネットワークの失敗)は、ページ全体をエラー画面にせず、カード内にメッセージを出す
  */
 export function FavoriteButton({ settingId, initialStatus, isLoggedIn }: FavoriteButtonProps) {
@@ -39,19 +40,27 @@ export function FavoriteButton({ settingId, initialStatus, isLoggedIn }: Favorit
   const [optimisticStatus, setOptimisticStatus] = useOptimistic(status);
   const [isPending, startTransition] = useTransition();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // ログインを案内する Dialog を開いたときのページ。null なら閉じている
+  const [loginReturnTo, setLoginReturnTo] = useState<string | null>(null);
+
+  // 検索条件・並び順・ページも含めて、ログイン後に今のページへ戻れるようにする
+  function openLoginDialog() {
+    setLoginReturnTo(`${window.location.pathname}${window.location.search}`);
+  }
 
   function handleClick() {
-    const nextFavorited = !optimisticStatus.favorited;
     setErrorMessage(null);
+    if (!isLoggedIn) {
+      openLoginDialog();
+      return;
+    }
+    const nextFavorited = !optimisticStatus.favorited;
     startTransition(async () => {
-      // 未ログインは Action が unauthenticated を返すだけなので、見た目は先に切り替えない
-      if (isLoggedIn) {
-        setOptimisticStatus({
-          ...optimisticStatus,
-          favorited: nextFavorited,
-          count: Math.max(0, optimisticStatus.count + (nextFavorited ? 1 : -1)),
-        });
-      }
+      setOptimisticStatus({
+        ...optimisticStatus,
+        favorited: nextFavorited,
+        count: Math.max(0, optimisticStatus.count + (nextFavorited ? 1 : -1)),
+      });
       let result: SetFavoriteActionResult;
       try {
         result = await setFavoriteAction({ settingId, favorited: nextFavorited });
@@ -69,7 +78,11 @@ export function FavoriteButton({ settingId, initialStatus, isLoggedIn }: Favorit
       if (result.status === "own") {
         setStatus((current) => ({ ...current, isOwn: true, favorited: false }));
       }
-      // それ以外(unauthenticated・invalid・not_found)は status を変えず、transition の終了で押す前の表示に戻す。
+      // 一覧を表示したあとにログインが切れていた場合
+      if (result.status === "unauthenticated") {
+        openLoginDialog();
+      }
+      // success 以外は(own を除き) status を変えず、transition の終了で押す前の表示に戻す。
       // not_found のカードは Action の再検証で一覧から消える
     });
   }
@@ -105,6 +118,11 @@ export function FavoriteButton({ settingId, initialStatus, isLoggedIn }: Favorit
           {errorMessage}
         </p>
       )}
+      <LoginRequiredDialog
+        returnTo={loginReturnTo}
+        onClose={() => setLoginReturnTo(null)}
+        description="お気に入りを使うには、ログインしてください。"
+      />
     </>
   );
 }

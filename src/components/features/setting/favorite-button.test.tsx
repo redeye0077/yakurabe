@@ -143,21 +143,48 @@ describe("FavoriteButton", () => {
         });
     });
 
-    it("未ログインでは表示を先に切り替えず、Action が unauthenticated を返したらそのままにする", async () => {
+    it("未ログインで押すと Action を呼ばず、今のページ(クエリ込み)に戻れるログインの案内を開く", async () => {
+        window.history.replaceState({}, "", "/settings?q=a%26b&sort=popular&page=2");
         const user = userEvent.setup();
-        const pending = deferred<SetFavoriteActionResult>();
-        mockedSetFavoriteAction.mockReturnValue(pending.promise);
         render(<FavoriteButton settingId="setting-1" initialStatus={NOT_FAVORITED} isLoggedIn={false} />);
 
         await user.click(screen.getByRole("button", { name: "お気に入りに追加(お気に入り 3件)" }));
 
-        expect(screen.getByRole("button", { name: "お気に入りに追加(お気に入り 3件)" })).toBeDisabled();
+        expect(await screen.findByRole("dialog", { name: "ログインが必要です" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "ログイン" })).toHaveAttribute(
+            "href",
+            `/login?callbackUrl=${encodeURIComponent("/settings?q=a%26b&sort=popular&page=2")}`,
+        );
+        expect(mockedSetFavoriteAction).not.toHaveBeenCalled();
+    });
 
-        pending.resolve({ status: "unauthenticated" });
+    it("ログインの案内はキャンセルで閉じ、ハートにフォーカスを戻す", async () => {
+        const user = userEvent.setup();
+        render(<FavoriteButton settingId="setting-1" initialStatus={NOT_FAVORITED} isLoggedIn={false} />);
+
+        await user.click(screen.getByRole("button", { name: "お気に入りに追加(お気に入り 3件)" }));
+        await user.click(await screen.findByRole("button", { name: "キャンセル" }));
 
         await waitFor(() => {
-            expect(screen.getByRole("button", { name: "お気に入りに追加(お気に入り 3件)" })).toBeEnabled();
+            expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         });
+        await waitFor(() => {
+            expect(screen.getByRole("button", { name: "お気に入りに追加(お気に入り 3件)" })).toHaveFocus();
+        });
+    });
+
+    it("表示後にログインが切れて Action が unauthenticated を返したら、押す前の表示に戻してログインの案内を開く", async () => {
+        const user = userEvent.setup();
+        mockedSetFavoriteAction.mockResolvedValue({ status: "unauthenticated" });
+        render(<FavoriteButton settingId="setting-1" initialStatus={NOT_FAVORITED} isLoggedIn />);
+
+        await user.click(screen.getByRole("button", { name: "お気に入りに追加(お気に入り 3件)" }));
+
+        expect(await screen.findByRole("dialog", { name: "ログインが必要です" })).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "キャンセル" }));
+        expect(
+            await screen.findByRole("button", { name: "お気に入りに追加(お気に入り 3件)" }),
+        ).toBeEnabled();
     });
 
     it("サーバーから新しい初期値が届いたら取り込み直す。同じ値なら Action で確定した表示を保つ", async () => {
