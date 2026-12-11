@@ -26,6 +26,13 @@ describe("resolveCallbackUrl", () => {
         expect(resolveCallbackUrl("//evil.com", origin)).toBe("/");
     });
 
+    it.each(["/.//evil.com", "/x/..//evil.com", "http://localhost:3000//evil.com"])(
+        "同じオリジンでも、パスが // で始まるURL(%s)は / を返す",
+        (callbackUrl) => {
+            expect(resolveCallbackUrl(callbackUrl, origin)).toBe("/");
+        },
+    );
+
     it("バックスラッシュを使ったURL(/\\evil.com)は / を返す", () => {
         expect(resolveCallbackUrl("/\\evil.com", origin)).toBe("/");
     });

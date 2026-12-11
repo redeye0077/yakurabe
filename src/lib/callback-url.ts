@@ -25,5 +25,11 @@ export function resolveCallbackUrl(callbackUrl: string | null, origin: string): 
     return DEFAULT_REDIRECT;
   }
 
+  // "/.//evil.com" や "http://(同じオリジン)//evil.com" は解析しても同じオリジンだが、パスが "//evil.com" になる。
+  // そのまま遷移先にすると、プロトコル相対URLとして外部サイトへ飛んでしまう
+  if (url.pathname.startsWith("//")) {
+    return DEFAULT_REDIRECT;
+  }
+
   return `${url.pathname}${url.search}${url.hash}`;
 }
