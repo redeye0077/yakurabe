@@ -29,7 +29,7 @@ export type SetFavoriteActionResult = SetFavoriteResult | { status: "unauthentic
  * 一覧のハートから呼ばれる、お気に入りの登録・解除の Server Action。favorited は押したあとの状態。
  * 未ログイン(セッション切れ)なら Controller を呼ばず unauthenticated を返す(画面がログインを促すダイアログを開く)。
  * 成功時は一覧を読み直さない(人気順で押した直後にカードの並びが入れ替わらないよう、表示は返した状態で確定する)。
- * not_found のときだけ、削除されたセッティングのカードを消すため一覧を読み直す
+ * not_found のときだけ、削除されたセッティングのカードを消すため一覧とマイページ(お気に入りのタブ)を読み直す
  */
 export async function setFavoriteAction(input: {
   settingId: string;
@@ -44,6 +44,7 @@ export async function setFavoriteAction(input: {
   const result = await FavoriteController.set(userId, input);
   if (result.status === "not_found") {
     revalidatePath("/settings");
+    revalidatePath("/mypage");
   }
   return result;
 }

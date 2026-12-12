@@ -72,13 +72,14 @@ describe("setFavoriteAction", () => {
         expect(mockedRevalidatePath).not.toHaveBeenCalled();
     });
 
-    it("not_found のときだけ /settings を読み直す", async () => {
+    it("not_found のときだけ /settings と /mypage を読み直す", async () => {
         const result = { status: "not_found" as const, message: "セッティングが見つかりません" };
         mockedSetFavorite.mockResolvedValue(result);
 
         await expect(setFavoriteAction({ settingId: "setting-1", favorited: false })).resolves.toBe(result);
-        expect(mockedRevalidatePath).toHaveBeenCalledTimes(1);
+        expect(mockedRevalidatePath).toHaveBeenCalledTimes(2);
         expect(mockedRevalidatePath).toHaveBeenCalledWith("/settings");
+        expect(mockedRevalidatePath).toHaveBeenCalledWith("/mypage");
     });
 
     it.each([
