@@ -18,7 +18,7 @@ export type SettingListItemDto = {
   favoriteCount: number; // お気に入り数(保存せず取得時に数える)
 };
 
-// /settings の一覧のカード1件。ハートの表示に使う、閲覧しているユーザーから見た状態を足す。
+// /settings の一覧とマイページのお気に入りのカード1件。ハートの表示に使う、閲覧しているユーザーから見た状態を足す。
 // 投稿者の id は渡さず、自分の投稿かどうかは Service で isOwn に変換する
 export type SettingListPageItemDto = SettingListItemDto & {
   favorited: boolean; // 閲覧しているユーザーがお気に入りに登録済みなら true。未ログインなら false

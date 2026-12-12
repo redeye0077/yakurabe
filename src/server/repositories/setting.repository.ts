@@ -235,6 +235,17 @@ export const SettingRepository = {
     });
   },
 
+  // マイページ用。指定したユーザーがお気に入りに登録したセッティングを、登録した日時の新しい順(同時刻はid順)で全件返す。
+  // 登録した日時は favorite にあるため、favorite から引いてセッティングだけを取り出す
+  async findFavoritedByUserId(userId: string): Promise<SettingListItemRecord[]> {
+    const favorites = await prisma.favorite.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { setting: { select: settingListItemSelect } },
+    });
+    return favorites.map((favorite) => favorite.setting);
+  },
+
   // 比較ページ用。指定した id のセッティングを返す。並び順は保証しない(ids の順に並べるのは Service で行う)。
   // 見つからない id は結果に含まれない
   async findByIds(ids: readonly string[]) {

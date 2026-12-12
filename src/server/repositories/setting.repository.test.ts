@@ -20,6 +20,9 @@ vi.mock("@/lib/prisma", () => ({
             upsert: vi.fn(),
             delete: vi.fn(),
         },
+        favorite: {
+            findMany: vi.fn(),
+        },
         $queryRaw: vi.fn(),
     },
 }));
@@ -31,6 +34,7 @@ const mockedCreate = vi.mocked(prisma.setting.create);
 const mockedUpdate = vi.mocked(prisma.setting.update);
 const mockedUpsert = vi.mocked(prisma.setting.upsert);
 const mockedDelete = vi.mocked(prisma.setting.delete);
+const mockedFavoriteFindMany = vi.mocked(prisma.favorite.findMany);
 const mockedQueryRaw = vi.mocked(prisma.$queryRaw);
 
 function createKnownRequestError(code: string) {
@@ -373,6 +377,46 @@ describe("SettingRepository.findByUserId", () => {
         const result = await SettingRepository.findByUserId("user-without-posts");
 
         expect(result).toEqual([]);
+    });
+});
+
+describe("SettingRepository.findFavoritedByUserId", () => {
+    it("指定したユーザーのお気に入りだけを、登録した日時の新しい順(同時刻はid順)に一覧と同じ項目で全件取得する", async () => {
+        mockedFavoriteFindMany.mockResolvedValue([]);
+
+        await SettingRepository.findFavoritedByUserId("user-1");
+
+        expect(mockedFavoriteFindMany).toHaveBeenCalledWith({
+            where: { userId: "user-1" },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            select: {
+                setting: {
+                    select: {
+                        id: true,
+                        title: true,
+                        level: true,
+                        imageKey: true,
+                        createdAt: true,
+                        userId: true,
+                        user: { select: { username: true } },
+                        barrel: { select: { name: true, weight: true, price: true } },
+                        shaft: { select: { name: true, price: true } },
+                        flight: { select: { name: true, price: true } },
+                        tip: { select: { name: true, price: true } },
+                        _count: { select: { favorites: true } },
+                    },
+                },
+            },
+        });
+    });
+
+    it("取得した順のまま、セッティングだけを取り出して返す", async () => {
+        const rows = [{ setting: { id: "setting-2" } }, { setting: { id: "setting-1" } }];
+        mockedFavoriteFindMany.mockResolvedValue(rows as never);
+
+        const result = await SettingRepository.findFavoritedByUserId("user-1");
+
+        expect(result).toEqual([{ id: "setting-2" }, { id: "setting-1" }]);
     });
 });
 

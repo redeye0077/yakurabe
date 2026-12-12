@@ -30,6 +30,7 @@ vi.mock("@/server/repositories/setting.repository", () => ({
         findPaged: vi.fn(),
         findIdsByTotalPrice: vi.fn(),
         findByUserId: vi.fn(),
+        findFavoritedByUserId: vi.fn(),
         findByIds: vi.fn(),
         findOwnerById: vi.fn(),
         findById: vi.fn(),
@@ -66,6 +67,7 @@ const mockedCountForList = vi.mocked(SettingRepository.countForList);
 const mockedFindPaged = vi.mocked(SettingRepository.findPaged);
 const mockedFindIdsByTotalPrice = vi.mocked(SettingRepository.findIdsByTotalPrice);
 const mockedFindByUserId = vi.mocked(SettingRepository.findByUserId);
+const mockedFindFavoritedByUserId = vi.mocked(SettingRepository.findFavoritedByUserId);
 const mockedFindByIds = vi.mocked(SettingRepository.findByIds);
 const mockedCreate = vi.mocked(SettingRepository.create);
 const mockedUpsert = vi.mocked(SettingRepository.upsert);
@@ -613,6 +615,33 @@ describe("SettingService.listByUser", () => {
 
         expect(mockedFindByUserId).toHaveBeenCalledWith("user-without-posts");
         expect(result).toEqual([]);
+    });
+});
+
+describe("SettingService.listFavorites", () => {
+    it("userIdをRepositoryに渡し、取得した順のまま、登録済み(favorited: true)・他人の投稿(isOwn: false)として返す", async () => {
+        mockedFindFavoritedByUserId.mockResolvedValue([
+            createFoundSetting({ id: "setting-2", userId: "user-2", _count: { favorites: 3 } }),
+            createFoundSetting({ id: "setting-1", userId: "user-3", _count: { favorites: 1 } }),
+        ]);
+
+        const result = await SettingService.listFavorites({ userId: "user-1" });
+
+        expect(mockedFindFavoritedByUserId).toHaveBeenCalledWith("user-1");
+        expect(result).toEqual([
+            expect.objectContaining({ id: "setting-2", favoriteCount: 3, favorited: true, isOwn: false }),
+            expect.objectContaining({ id: "setting-1", favoriteCount: 1, favorited: true, isOwn: false }),
+        ]);
+        // 合計価格と画像の URL は一覧と同じく Service で組み立てる。投稿者の id は渡さない
+        expect(result[0].totalPrice).toBe(17600 + 4180 + 1080 + 770);
+        expect(result[0].imageUrl).toBe(IMAGE_URL);
+        expect(result[0]).not.toHaveProperty("userId");
+    });
+
+    it("お気に入りが0件の場合は空配列を返す", async () => {
+        mockedFindFavoritedByUserId.mockResolvedValue([]);
+
+        expect(await SettingService.listFavorites({ userId: "user-1" })).toEqual([]);
     });
 });
 

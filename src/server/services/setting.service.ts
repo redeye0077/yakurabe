@@ -20,6 +20,7 @@ import {
   SettingImageUploadDto,
   SettingListItemDto,
   SettingListPageDto,
+  SettingListPageItemDto,
 } from "@/server/dto/setting.dto";
 import {
   SettingImageError,
@@ -253,6 +254,16 @@ export const SettingService = {
     const settings = await SettingRepository.findByUserId(options.userId);
 
     return settings.map(toListItemDto);
+  },
+
+  /**
+   * マイページ用。指定したユーザーのお気に入りを、登録した日時の新しい順で全件返す。
+   * すべて登録済みなので favorited は true。自分の投稿は登録できない(FavoriteService.add)ため isOwn は false
+   */
+  async listFavorites(options: { userId: string }): Promise<SettingListPageItemDto[]> {
+    const settings = await SettingRepository.findFavoritedByUserId(options.userId);
+
+    return settings.map((setting) => ({ ...toListItemDto(setting), favorited: true, isOwn: false }));
   },
 
   /**
