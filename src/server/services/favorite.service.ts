@@ -46,4 +46,19 @@ export const FavoriteService = {
     await FavoriteRepository.delete(userId, settingId);
     return FavoriteService.getStatus(settingId, userId);
   },
+
+  // Seed 専用(サンプルユーザー同士のお気に入り)。APIからは公開しない。再実行しても重複しないよう upsert する。
+  // 登録ボタンと同じルールで、自分の投稿なら FavoriteOwnSettingError、セッティングが無ければ SettingNotFoundError
+  // (Seed のデータの誤りに気づけるようにする)
+  async upsertSampleFavorite(data: { userId: string; settingId: string; createdAt: Date }): Promise<void> {
+    const setting = await SettingRepository.findOwnerById(data.settingId);
+    if (!setting) {
+      throw new SettingNotFoundError();
+    }
+    if (setting.userId === data.userId) {
+      throw new FavoriteOwnSettingError();
+    }
+
+    await FavoriteRepository.upsertSampleFavorite(data);
+  },
 };

@@ -65,4 +65,16 @@ export const FavoriteRepository = {
     });
     return favorites.map((favorite) => favorite.settingId);
   },
+
+  // Seed 専用(サンプルユーザー同士のお気に入り)。(userId, settingId) の組をキーに upsert するため、Seed を再実行しても重複しない。
+  // 登録日時は Seed のデータで固定する(再実行しても変わらないよう、登録済みでも上書きする)
+  async upsertSampleFavorite(data: { userId: string; settingId: string; createdAt: Date }): Promise<void> {
+    const { userId, settingId, createdAt } = data;
+    await prisma.favorite.upsert({
+      where: { userId_settingId: { userId, settingId } },
+      create: { userId, settingId, createdAt },
+      update: { createdAt },
+      select: { id: true },
+    });
+  },
 };

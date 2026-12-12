@@ -11,6 +11,7 @@ vi.mock("@/lib/prisma", () => ({
             count: vi.fn(),
             findUnique: vi.fn(),
             findMany: vi.fn(),
+            upsert: vi.fn(),
         },
     },
 }));
@@ -20,6 +21,7 @@ const mockedDeleteMany = vi.mocked(prisma.favorite.deleteMany);
 const mockedCount = vi.mocked(prisma.favorite.count);
 const mockedFindUnique = vi.mocked(prisma.favorite.findUnique);
 const mockedFindMany = vi.mocked(prisma.favorite.findMany);
+const mockedUpsert = vi.mocked(prisma.favorite.upsert);
 
 function createKnownRequestError(code: string) {
     return new Prisma.PrismaClientKnownRequestError("test error", { code, clientVersion: "test" });
@@ -128,5 +130,21 @@ describe("FavoriteRepository.findFavoritedSettingIds", () => {
         await expect(FavoriteRepository.findFavoritedSettingIds("user-1", [])).resolves.toEqual([]);
 
         expect(mockedFindMany).not.toHaveBeenCalled();
+    });
+});
+
+describe("FavoriteRepository.upsertSampleFavorite", () => {
+    it("(userId, settingId) の組をキーに upsert し、登録済みでも登録日時を上書きする", async () => {
+        mockedUpsert.mockResolvedValue({ id: "favorite-1" } as never);
+        const createdAt = new Date("2026-10-08T19:35:00+09:00");
+
+        await FavoriteRepository.upsertSampleFavorite({ userId: "user-1", settingId: "setting-1", createdAt });
+
+        expect(mockedUpsert).toHaveBeenCalledWith({
+            where: { userId_settingId: { userId: "user-1", settingId: "setting-1" } },
+            create: { userId: "user-1", settingId: "setting-1", createdAt },
+            update: { createdAt },
+            select: { id: true },
+        });
     });
 });

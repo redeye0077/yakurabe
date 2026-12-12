@@ -11,6 +11,7 @@ vi.mock("@/server/repositories/favorite.repository", () => ({
         delete: vi.fn(),
         countBySettingId: vi.fn(),
         exists: vi.fn(),
+        upsertSampleFavorite: vi.fn(),
     },
 }));
 vi.mock("@/server/repositories/setting.repository", () => ({
@@ -23,6 +24,7 @@ const mockedCreate = vi.mocked(FavoriteRepository.create);
 const mockedDelete = vi.mocked(FavoriteRepository.delete);
 const mockedCountBySettingId = vi.mocked(FavoriteRepository.countBySettingId);
 const mockedExists = vi.mocked(FavoriteRepository.exists);
+const mockedUpsertSampleFavorite = vi.mocked(FavoriteRepository.upsertSampleFavorite);
 const mockedFindOwnerById = vi.mocked(SettingRepository.findOwnerById);
 
 beforeEach(() => {
@@ -155,5 +157,33 @@ describe("FavoriteService.remove", () => {
         mockedFindOwnerById.mockResolvedValue(null);
 
         await expect(FavoriteService.remove("user-1", "setting-1")).rejects.toThrow(SettingNotFoundError);
+    });
+});
+
+describe("FavoriteService.upsertSampleFavorite", () => {
+    const data = { userId: "user-1", settingId: "setting-1", createdAt: new Date("2026-10-08T19:35:00+09:00") };
+
+    it("他人の投稿なら upsert する", async () => {
+        mockedFindOwnerById.mockResolvedValue({ userId: "owner-1" });
+        mockedUpsertSampleFavorite.mockResolvedValue();
+
+        await FavoriteService.upsertSampleFavorite(data);
+
+        expect(mockedFindOwnerById).toHaveBeenCalledWith("setting-1");
+        expect(mockedUpsertSampleFavorite).toHaveBeenCalledWith(data);
+    });
+
+    it("自分の投稿なら FavoriteOwnSettingError を throw し、upsert しない", async () => {
+        mockedFindOwnerById.mockResolvedValue({ userId: "user-1" });
+
+        await expect(FavoriteService.upsertSampleFavorite(data)).rejects.toThrow(FavoriteOwnSettingError);
+        expect(mockedUpsertSampleFavorite).not.toHaveBeenCalled();
+    });
+
+    it("セッティングが無ければ SettingNotFoundError を throw し、upsert しない", async () => {
+        mockedFindOwnerById.mockResolvedValue(null);
+
+        await expect(FavoriteService.upsertSampleFavorite(data)).rejects.toThrow(SettingNotFoundError);
+        expect(mockedUpsertSampleFavorite).not.toHaveBeenCalled();
     });
 });
