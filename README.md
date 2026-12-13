@@ -38,6 +38,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 ## 機能一覧
 
 - **セッティング画像のアップロード**: セッティングの登録・編集で画像を1枚(任意)添付できる。JPEG / PNG / WebP・5MB まで。ブラウザからサーバーを経由せず、署名付き POST で S3 へ直接アップロードする。保存前にサーバーが S3 上の実物(サイズ・形式・先頭バイト)を確認する。編集では新しい画像を選ぶと差し替わり、成功後に古い画像を削除する。セッティングを削除すると画像も削除する
+- **お気に入り・人気順**: ログインユーザーは一覧のカードのハートでお気に入りに登録・解除できる(自分の投稿は除く)。未ログインで押すとログインを案内し、ログイン後は元のページに戻る。一覧は新着順と人気順(`?sort=popular`。お気に入りの件数が多い順)を切り替えられ、マイページの「お気に入り」タブ(`/mypage?tab=favorites`)で自分のお気に入りを一覧できる
 
 ## 技術スタック
 
@@ -67,6 +68,35 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 | `S3_PUBLIC_ENDPOINT` | **開発専用。** ブラウザに渡す署名付き POST の接続先(`http://localhost:9090`)。本番は設定しない |
 
 `S3_*` が不足・不正な場合はサーバーの起動時にエラーで止まる。
+
+## 本番環境
+
+### Seed の実行(手動)
+
+Seed(`prisma/seed.ts`。商品マスタ・サンプルユーザー・サンプルセッティング・サンプルのお気に入り)は、デプロイ(GitHub Actions の `Deploy to AWS Lightsail`)では実行しない。Seed のデータや処理を変えたリリースでは、デプロイが終わってから Lightsail のサーバーで手動で実行する。
+
+1. GitHub Actions の `Deploy to AWS Lightsail` が成功したことを確認する(マイグレーションはデプロイの中で `prisma migrate deploy` により適用済み)
+2. Lightsail のサーバーに SSH で接続し、`~/app` に移動する
+3. マイグレーションがすべて適用済みか確認する
+
+   ```bash
+   docker compose -f docker-compose.prod.yml run --rm -T app npx prisma migrate status
+   ```
+
+4. Seed を実行する(新しいイメージから使い捨てのコンテナを作って実行する)
+
+   ```bash
+   docker compose -f docker-compose.prod.yml run --rm -T app npx prisma db seed
+   ```
+
+5. 画面で確認する(例: `/settings?sort=popular` で、サンプルのセッティングにお気に入りの件数が付き、新着順と違う並びになっている)
+
+補足:
+
+- すべて固定 id の upsert なので、何度実行してもよい。ユーザーが投稿したセッティングや、ユーザーが登録したお気に入りは変更・削除しない
+- サンプル画像は実行のたびに S3 の同じキーへ上書き保存する
+- 使う環境変数は `.env.production` の `DATABASE_*` と `S3_*`(`S3_ENDPOINT` / `S3_PUBLIC_ENDPOINT` は本番には入れない)。認証・メールの変数は使わない
+- 失敗したときは終了コードが 0 以外になり、エラーが表示される。upsert は1件ずつ行うため、途中までの分は登録されたまま残る。原因を直してからもう一度実行すればよい
 
 ## 今後の改善
 

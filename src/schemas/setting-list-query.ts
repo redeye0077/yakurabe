@@ -51,9 +51,27 @@ const weightSchema = settingWeightRangeSchema.optional().catch(undefined);
 // maker(バレルのメーカー)の値。DB にあるかはここでは確かめない(無いメーカーは0件になる)
 const makerSchema = trimmedTextSchema;
 
-// 一覧の検索条件。page 以外は、条件なしを undefined で表す
+// 一覧の並び順。latest は新着順(既定)、popular は人気順(お気に入りが多い順)
+export const SETTING_LIST_SORTS = ["latest", "popular"] as const;
+
+export type SettingListSort = (typeof SETTING_LIST_SORTS)[number];
+
+// 並び順の表示名。一覧の並び順の切り替えに使う
+export const SETTING_LIST_SORT_LABELS: Record<SettingListSort, string> = {
+  latest: "新着順",
+  popular: "人気順",
+};
+
+// 既定の並び順。URL には付けない(sort が無い URL は新着順)
+export const DEFAULT_SETTING_LIST_SORT: SettingListSort = "latest";
+
+// sort の値。決められた値以外(空文字・配列を含む)と未指定は既定の新着順にする
+const sortSchema = z.enum(SETTING_LIST_SORTS).catch(DEFAULT_SETTING_LIST_SORT);
+
+// 一覧の検索条件。page・sort 以外は、条件なしを undefined で表す
 export const settingListQuerySchema = z.object({
   page: pageSchema,
+  sort: sortSchema,
   q: qSchema,
   level: levelSchema,
   price: priceSchema,
@@ -63,11 +81,11 @@ export const settingListQuerySchema = z.object({
 
 export type SettingListQuery = z.infer<typeof settingListQuerySchema>;
 
-// 一覧の検索条件から page を除いたもの。Service が受け取り、検索フォームも使う。
+// 一覧の検索条件から page と sort を除いたもの(絞り込みの条件だけ)。Service が受け取り、検索フォームも使う。
 // price は区切りのキーのまま(合計価格の範囲に入る id への変換は Service が行う)
-export type SettingListSearch = Omit<SettingListQuery, "page">;
+export type SettingListSearch = Omit<SettingListQuery, "page" | "sort">;
 
-// searchParams から一覧の検索条件を取り出す。不正な値は既定値(page は 1、ほかは条件なし)にするため、失敗しない
+// searchParams から一覧の検索条件を取り出す。不正な値は既定値(page は 1、sort は新着順、ほかは条件なし)にするため、失敗しない
 export function parseSettingListQuery(searchParams: SearchParams): SettingListQuery {
   return settingListQuerySchema.parse(searchParams);
 }

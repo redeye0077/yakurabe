@@ -15,11 +15,19 @@ export type SettingListItemDto = {
   totalPrice: number; // 円。保存せず取得時に計算する
   userName: string;
   createdAt: string; // ISO文字列
+  favoriteCount: number; // お気に入り数(保存せず取得時に数える)
+};
+
+// /settings の一覧とマイページのお気に入りのカード1件。ハートの表示に使う、閲覧しているユーザーから見た状態を足す。
+// 投稿者の id は渡さず、自分の投稿かどうかは Service で isOwn に変換する
+export type SettingListPageItemDto = SettingListItemDto & {
+  favorited: boolean; // 閲覧しているユーザーがお気に入りに登録済みなら true。未ログインなら false
+  isOwn: boolean; // 閲覧しているユーザーの投稿なら true(ハートを押せないようにする)。未ログインなら false
 };
 
 // /settings の1ページ分。page は Service で 1〜totalPages に補正した値。0件のとき totalPages は 1
 export type SettingListPageDto = {
-  items: SettingListItemDto[];
+  items: SettingListPageItemDto[];
   total: number;
   page: number;
   pageSize: number;

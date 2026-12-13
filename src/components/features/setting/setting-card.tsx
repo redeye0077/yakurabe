@@ -88,7 +88,7 @@ export function SettingCard({ setting, headingLevel, actions }: SettingCardProps
             </time>
           </div>
           {actions && (
-            <div className="mt-2.5 flex justify-end gap-2 border-t border-brand-border pt-2.5">
+            <div className="mt-2.5 flex flex-wrap justify-end gap-2 border-t border-brand-border pt-2.5">
               {actions}
             </div>
           )}
