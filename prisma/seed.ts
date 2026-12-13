@@ -12,9 +12,11 @@ import { FlightService } from "@/server/services/flight.service";
 import { TipService } from "@/server/services/tip.service";
 import { UserService } from "@/server/services/user.service";
 import { SettingService } from "@/server/services/setting.service";
+import { FavoriteService } from "@/server/services/favorite.service";
 import { seedBarrels, seedFlights, seedShafts, seedTips } from "./seed-data/parts";
 import { sampleUsers } from "./seed-data/sample-users";
 import { buildSampleDescription, sampleSettings, type SampleSetting } from "./seed-data/sample-settings";
+import { buildSampleFavoriteRecords } from "./seed-data/sample-favorites";
 
 async function upsertBarrels() {
   for (const { id, ...data } of seedBarrels) {
@@ -79,6 +81,14 @@ async function seedSampleSettings() {
   }
 }
 
+// サンプルユーザー同士のお気に入り。人気順が新着順と同じ並びに見えないようにする。
+// データは prisma/seed-data/sample-favorites.ts を参照。リストに無いお気に入り(実際のユーザーの登録)は消さない
+async function seedSampleFavorites() {
+  for (const record of buildSampleFavoriteRecords()) {
+    await FavoriteService.upsertSampleFavorite(record);
+  }
+}
+
 async function main() {
   await upsertBarrels();
   await upsertShafts();
@@ -87,6 +97,8 @@ async function main() {
   // セッティングは商品とユーザーを参照するため最後に投入する
   await seedSampleUsers();
   await seedSampleSettings();
+  // お気に入りはユーザーとセッティングを参照するため、その後に投入する
+  await seedSampleFavorites();
 }
 
 main()
