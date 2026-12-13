@@ -1,7 +1,7 @@
 import { Prisma, type SettingLevel as PrismaSettingLevel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { SettingLevel } from "@/schemas/setting-level";
-import type { SettingListQuery } from "@/schemas/setting-list-query";
+import type { SettingListQuery, SettingListSort } from "@/schemas/setting-list-query";
 import {
   SETTING_PRICE_RANGES,
   SETTING_WEIGHT_RANGES,
@@ -38,11 +38,13 @@ const settingListItemSelect = {
   level: true,
   imageKey: true,
   createdAt: true,
+  userId: true, // 一覧のハートで自分の投稿か(isOwn)を判定する。DTO には含めない
   user: { select: { username: true } },
   barrel: { select: { name: true, weight: true, price: true } },
   shaft: { select: { name: true, price: true } },
   flight: { select: { name: true, price: true } },
   tip: { select: { name: true, price: true } },
+  _count: { select: { favorites: true } }, // お気に入り数
 } satisfies Prisma.SettingSelect;
 
 export type SettingListItemRecord = Prisma.SettingGetPayload<{ select: typeof settingListItemSelect }>;
@@ -53,6 +55,16 @@ export type SettingListItemRecord = Prisma.SettingGetPayload<{ select: typeof se
 export type SettingListFilter = Pick<SettingListQuery, "q" | "level" | "weight" | "maker"> & {
   // 合計価格が範囲内のセッティングの id。undefined なら条件なし。空配列なら0件になる
   idsInPriceRange?: readonly string[];
+};
+
+/**
+ * 一覧の並び順を orderBy に変換する。
+ * どちらも最後は新着順(同時刻は id 順)にし、ページをまたいでも順番が揺れないようにする。
+ * popular はお気に入り数の多い順で、数が同じなら新着順にする
+ */
+const SETTING_LIST_ORDER_BY: Record<SettingListSort, Prisma.SettingOrderByWithRelationInput[]> = {
+  latest: [{ createdAt: "desc" }, { id: "desc" }],
+  popular: [{ favorites: { _count: "desc" } }, { createdAt: "desc" }, { id: "desc" }],
 };
 
 // LIKE の特殊文字(\ % _)を文字どおりに探すためのエスケープ。Prisma の contains はエスケープしない
@@ -176,11 +188,15 @@ export const SettingRepository = {
     return prisma.setting.count({ where: buildSettingListWhere(filter) });
   },
 
-  // /settings のページネーション用。条件に合うセッティングを新着順(同時刻は id 順)で skip 件飛ばして take 件返す
-  async findPaged(filter: SettingListFilter, paging: { skip: number; take: number }) {
+  // /settings のページネーション用。条件に合うセッティングを sort の順で skip 件飛ばして take 件返す
+  async findPaged(
+    filter: SettingListFilter,
+    sort: SettingListSort,
+    paging: { skip: number; take: number },
+  ) {
     return prisma.setting.findMany({
       where: buildSettingListWhere(filter),
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy: SETTING_LIST_ORDER_BY[sort],
       skip: paging.skip,
       take: paging.take,
       select: settingListItemSelect,
@@ -217,6 +233,17 @@ export const SettingRepository = {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: settingListItemSelect,
     });
+  },
+
+  // マイページ用。指定したユーザーがお気に入りに登録したセッティングを、登録した日時の新しい順(同時刻はid順)で全件返す。
+  // 登録した日時は favorite にあるため、favorite から引いてセッティングだけを取り出す
+  async findFavoritedByUserId(userId: string): Promise<SettingListItemRecord[]> {
+    const favorites = await prisma.favorite.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { setting: { select: settingListItemSelect } },
+    });
+    return favorites.map((favorite) => favorite.setting);
   },
 
   // 比較ページ用。指定した id のセッティングを返す。並び順は保証しない(ids の順に並べるのは Service で行う)。

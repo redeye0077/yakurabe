@@ -3,7 +3,12 @@
 import { useRef, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { SETTINGS_LIST_PATH, type SettingListSearch } from "@/schemas/setting-list-query";
+import {
+  DEFAULT_SETTING_LIST_SORT,
+  SETTINGS_LIST_PATH,
+  type SettingListSearch,
+  type SettingListSort,
+} from "@/schemas/setting-list-query";
 import { SETTING_LEVELS, SETTING_LEVEL_LABELS } from "@/schemas/setting-level";
 import {
   SETTING_PRICE_RANGES,
@@ -17,6 +22,8 @@ import { Label } from "@/components/ui/label";
 type SettingSearchFormProps = {
   // 今の検索条件(URL から取り出したもの)。入力欄の初期値にする
   search: SettingListSearch;
+  // 今の並び順。検索しても並び順が変わらないよう、送信と「条件をクリア」で引き継ぐ
+  sort: SettingListSort;
   // メーカー(バレルのメーカー)の選択肢。この順で並べる
   makers: string[];
 };
@@ -47,9 +54,12 @@ function buildFormKey(search: SettingListSearch): string {
  * JS が有効なら、空の項目を外した URL へ router.push で移動する(ページ全体を読み込み直さず、比較の選択が残る)。
  * JS が無効なら通常の GET で送られ、空の項目も URL に付く(サーバーが条件なしとして扱う)
  */
-export function SettingSearchForm({ search, makers }: SettingSearchFormProps) {
+export function SettingSearchForm({ search, sort, makers }: SettingSearchFormProps) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  // 並び順が既定(新着順)でなければ、hidden の入力で送信に含める。既定なら URL に付けない
+  const keepsSort = sort !== DEFAULT_SETTING_LIST_SORT;
+  const clearHref = keepsSort ? `${SETTINGS_LIST_PATH}?${new URLSearchParams({ sort })}` : SETTINGS_LIST_PATH;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -79,6 +89,7 @@ export function SettingSearchForm({ search, makers }: SettingSearchFormProps) {
       onSubmit={handleSubmit}
       className="flex flex-col gap-4"
     >
+      {keepsSort && <input type="hidden" name="sort" value={sort} />}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="flex flex-col gap-2">
           <Label htmlFor={fieldId("q")} className={labelClass}>
@@ -156,9 +167,9 @@ export function SettingSearchForm({ search, makers }: SettingSearchFormProps) {
         <Button type="submit" className="h-[42px] px-6">
           検索
         </Button>
-        {/* 条件なしの /settings では key が変わらず作り直されないため、入力途中の値を reset() で初期値(空)に戻す */}
+        {/* 条件なしの一覧では key が変わらず作り直されないため、入力途中の値を reset() で初期値(空)に戻す。並び順は引き継ぐ */}
         <Link
-          href={SETTINGS_LIST_PATH}
+          href={clearHref}
           onClick={() => formRef.current?.reset()}
           className="text-[14px] text-brand-ink underline underline-offset-4"
         >

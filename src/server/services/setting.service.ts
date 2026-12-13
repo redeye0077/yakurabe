@@ -12,6 +12,7 @@ import { BarrelRepository } from "@/server/repositories/barrel.repository";
 import { ShaftRepository } from "@/server/repositories/shaft.repository";
 import { FlightRepository } from "@/server/repositories/flight.repository";
 import { TipRepository } from "@/server/repositories/tip.repository";
+import { FavoriteRepository } from "@/server/repositories/favorite.repository";
 import {
   SettingCompareDto,
   SettingCompareItemDto,
@@ -19,6 +20,7 @@ import {
   SettingImageUploadDto,
   SettingListItemDto,
   SettingListPageDto,
+  SettingListPageItemDto,
 } from "@/server/dto/setting.dto";
 import {
   SettingImageError,
@@ -39,7 +41,7 @@ import {
   type SettingImageType,
 } from "@/lib/setting-image";
 import { getObjectStorage } from "@/server/storage/get-object-storage";
-import type { SettingListSearch } from "@/schemas/setting-list-query";
+import type { SettingListSearch, SettingListSort } from "@/schemas/setting-list-query";
 
 // 登録フォームから受け取る入力。投稿者はセッションから決める。imageKey は画面が S3 にアップロードした画像のキー(任意)
 export type CreateSettingServiceInput = Omit<CreateSettingRecordInput, "userId">;
@@ -70,6 +72,7 @@ function toListItemDto(setting: SettingListItemRecord): SettingListItemDto {
     totalPrice: calcTotalPrice(setting),
     userName: setting.user.username,
     createdAt: setting.createdAt.toISOString(),
+    favoriteCount: setting._count.favorites,
   };
 }
 
@@ -197,15 +200,19 @@ export const SettingService = {
   },
 
   /**
-   * /settings 用。件数を数えてから page を 1〜最後のページに補正し、そのページの分だけ新着順で返す。
+   * /settings 用。件数を数えてから page を 1〜最後のページに補正し、そのページの分だけ sort の順で返す。
    * 0件のときは totalPages を 1 にし、page は 1 になる。
    * price があれば、合計価格が範囲内の id を先に1回だけ取り、count と findPaged の両方に同じ filter で渡す
-   * (生 SQL を2回実行しないため)。id が0件でも早めには返さず、そのまま0件として補正する
+   * (生 SQL を2回実行しないため)。id が0件でも早めには返さず、そのまま0件として補正する。
+   * viewerId(閲覧しているユーザー。未ログインなら null)から、各カードの favorited と isOwn を計算する。
+   * 登録済みかどうかはそのページの id をまとめて1クエリで調べ、未ログインなら問い合わせない
    */
   async listPaged(options: {
     page: number;
     pageSize: number;
+    sort: SettingListSort;
     search: SettingListSearch;
+    viewerId: string | null;
   }): Promise<SettingListPageDto> {
     const { pageSize } = options;
     const { price, ...rest } = options.search;
@@ -219,12 +226,27 @@ export const SettingService = {
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(Math.max(options.page, 1), totalPages);
 
-    const settings = await SettingRepository.findPaged(filter, {
+    const settings = await SettingRepository.findPaged(filter, options.sort, {
       skip: (page - 1) * pageSize,
       take: pageSize,
     });
 
-    return { items: settings.map(toListItemDto), total, page, pageSize, totalPages };
+    const { viewerId } = options;
+    const favoritedIds = new Set(
+      viewerId === null
+        ? []
+        : await FavoriteRepository.findFavoritedSettingIds(
+            viewerId,
+            settings.map((setting) => setting.id),
+          ),
+    );
+    const items = settings.map((setting) => ({
+      ...toListItemDto(setting),
+      favorited: favoritedIds.has(setting.id),
+      isOwn: viewerId !== null && setting.userId === viewerId,
+    }));
+
+    return { items, total, page, pageSize, totalPages };
   },
 
   // マイページ用。指定したユーザーの投稿を新着順で全件返す
@@ -232,6 +254,16 @@ export const SettingService = {
     const settings = await SettingRepository.findByUserId(options.userId);
 
     return settings.map(toListItemDto);
+  },
+
+  /**
+   * マイページ用。指定したユーザーのお気に入りを、登録した日時の新しい順で全件返す。
+   * すべて登録済みなので favorited は true。自分の投稿は登録できない(FavoriteService.add)ため isOwn は false
+   */
+  async listFavorites(options: { userId: string }): Promise<SettingListPageItemDto[]> {
+    const settings = await SettingRepository.findFavoritedByUserId(options.userId);
+
+    return settings.map((setting) => ({ ...toListItemDto(setting), favorited: true, isOwn: false }));
   },
 
   /**
