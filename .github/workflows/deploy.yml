@@ -48,3 +48,5 @@ jobs:
             # 新しいイメージから使い捨てのコンテナを作ってマイグレーションし、成功したら新しいコードに切り替える
             docker compose -f docker-compose.prod.yml run --rm -T app npx prisma migrate deploy
             docker compose -f docker-compose.prod.yml up -d
+            # pull で上書きされて dangling になった古いイメージを削除し、ディスクが満杯になるのを防ぐ
+            docker image prune -f
