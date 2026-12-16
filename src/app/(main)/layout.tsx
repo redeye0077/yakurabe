@@ -1,18 +1,10 @@
-import { auth } from "@/lib/auth";
-import { SiteHeader } from "@/components/common/site-header";
+import { MainShell } from "@/components/common/main-shell";
 
 // ヘッダー付きページ共通のレイアウト(ログイン・登録画面はこのグループに含めない)
-export default async function MainLayout({
+export default function MainLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
-
-  return (
-    <>
-      <SiteHeader isLoggedIn={!!session?.user} />
-      <main className="flex-1 bg-brand-ivory">{children}</main>
-    </>
-  );
+  return <MainShell>{children}</MainShell>;
 }
